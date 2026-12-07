@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>전구 켜기 시뮬레이터 (인공지능과 탐색)</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans KR -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+      background-color: #fdf6ec;
+      color: #1e293b;
+    }
+
+    /* 배선 기본 및 하이라이트 스타일 */
+    .wire {
+      stroke: #94a3b8;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      transition: stroke 0.2s ease, stroke-width 0.2s ease, opacity 0.2s ease;
+    }
+    .wire.dimmed {
+      opacity: 0.22;
+    }
+    .wire.highlighted {
+      stroke: #f59e0b;
+      stroke-width: 4.5;
+      filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.55));
+      opacity: 1;
+    }
+
+    /* 전구 글로우 및 하이라이트 링 */
+    .bulb-glass {
+      transition: fill 0.3s ease, stroke 0.3s ease, filter 0.3s ease;
+    }
+    .bulb-glow {
+      transition: opacity 0.35s ease, transform 0.35s ease;
+      transform-origin: center;
+    }
+    .bulb-highlight-ring {
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      transform-origin: center;
+    }
+    .bulb-highlighted .bulb-highlight-ring {
+      opacity: 1;
+    }
+    .bulb-highlighted .bulb-glass {
+      filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.75));
+    }
+
+    /* 스위치 인터랙션 */
+    .switch-group {
+      cursor: pointer;
+    }
+    .switch-group .switch-cap {
+      transition: transform 0.1s ease;
+    }
+    .switch-group:hover .switch-body {
+      fill: #5b8288;
+    }
+    .switch-group.pressed .switch-cap {
+      transform: translateY(4px);
+    }
+    .switch-group:focus {
+      outline: none;
+    }
+    .switch-group:focus-visible .switch-body {
+      stroke: #f59e0b;
+      stroke-width: 3;
+    }
+
+    /* 가로 스크롤바 숨김 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* 목표 달성 배너 애니메이션 */
+    @keyframes popIn {
+      0% { opacity: 0; transform: translateY(-8px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .animate-pop {
+      animation: popIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 최상단 헤더 영역 -->
+  <header class="bg-white/90 backdrop-blur-md border-b border-amber-200/80 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-2xl bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-600 shadow-sm shrink-0">
+          <!-- 전구 아이콘 -->
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3a6 6 0 0 0-3.75 10.69c.52.42.85 1.03.92 1.7l.08.61h5.5l.08-.61c.07-.67.4-1.28.92-1.7A6 6 0 0 0 12 3z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9.5 19h5M10.5 22h3" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold text-slate-800 tracking-tight">전구 켜기 시뮬레이터</h1>
+          <p class="text-xs sm:text-sm text-slate-500 font-medium">인공지능과 탐색 - 문제 해결을 위한 탐색 과정 설계</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 text-xs font-semibold">
+        <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+          초기 상태: <span class="font-mono text-slate-800">0000</span>
+        </span>
+        <span class="px-3 py-1.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+          목표 상태: <span class="font-mono font-bold">1111</span>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 콘텐츠 영역 -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5">
+
+    <!-- 연결 규칙 블록 (헤더와 회로도 사이에 배치) -->
+    <section aria-label="스위치 연결 규칙" class="mb-5 bg-white rounded-2xl border border-amber-200/90 shadow-sm px-4 sm:px-5 py-3">
+      <div class="flex items-center justify-between gap-3 overflow-x-auto whitespace-nowrap no-scrollbar text-xs sm:text-sm">
+        <div class="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-extrabold text-xs">
+            <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+            연결 규칙
+          </span>
+          <span class="text-slate-300 select-none">|</span>
+          <button type="button"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 hover:text-amber-900 font-medium transition"
+                  onmouseenter="highlightWires('A')" onmouseleave="clearHighlight()" onclick="pressSwitch('A')">
+            <strong class="text-teal-700 font-extrabold">A:</strong> ①, ②, ④
+          </button>
+          <span class="text-slate-300 select-none">·</span>
+          <button type="button"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 hover:text-amber-900 font-medium transition"
+                  onmouseenter="highlightWires('B')" onmouseleave="clearHighlight()" onclick="pressSwitch('B')">
+            <strong class="text-teal-700 font-extrabold">B:</strong> ①, ②, ③
+          </button>
+          <span class="text-slate-300 select-none">·</span>
+          <button type="button"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 hover:text-amber-900 font-medium transition"
+                  onmouseenter="highlightWires('C')" onmouseleave="clearHighlight()" onclick="pressSwitch('C')">
+            <strong class="text-teal-700 font-extrabold">C:</strong> ②, ③, ④
+          </button>
+          <span class="text-slate-300 select-none">·</span>
+          <button type="button"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 hover:text-amber-900 font-medium transition"
+                  onmouseenter="highlightWires('D')" onmouseleave="clearHighlight()" onclick="pressSwitch('D')">
+            <strong class="text-teal-700 font-extrabold">D:</strong> ①, ③, ④
+          </button>
+        </div>
+        <span class="text-xs text-slate-500 font-medium shrink-0 pl-2">
+          스위치를 누르면 연결된 3개 전구 상태 반전
+        </span>
+      </div>
+    </section>
+
+    <!-- 목표 상태 달성 축하 배너 (기본 숨김) -->
+    <div id="goal-banner" class="hidden mb-5 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 p-[2px] shadow-md animate-pop">
+      <div class="bg-amber-50 rounded-[14px] px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <span class="flex h-9 w-9 items-center justify-center rounded-full bg-amber-400 text-white text-lg font-bold shadow-sm">✓</span>
+          <div>
+            <p class="font-extrabold text-amber-950 text-base sm:text-lg">목표 상태(1111) 달성! 모든 전구가 켜졌습니다.</p>
+            <p id="goal-detail" class="text-xs sm:text-sm text-amber-800 font-medium">총 4번의 스위치 조작으로 문제를 해결했습니다.</p>
+          </div>
+        </div>
+        <button onclick="resetSimulator()" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-white font-bold text-sm transition shadow-sm">
+          다시 도전하기
+        </button>
+      </div>
+    </div>
+
+    <!-- 반응형 2단 레이아웃: 좌측 회로도 + 우측 상태 대시보드 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- 좌측: 인터랙티브 회로도 + 컨트롤 버튼 -->
+      <section class="lg:col-span-7 bg-white rounded-3xl border border-amber-200/80 shadow-sm p-4 sm:p-6 flex flex-col items-center">
+        <div class="w-full flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Interactive Circuit (키보드 A~D 지원)</span>
+          <span id="hover-hint" class="text-xs font-medium text-amber-700 bg-amber-50 px-3 py-1 rounded-full border border-amber-200/70">
+            스위치에 마우스를 올리면 연결된 전구가 표시됩니다
+          </span>
+        </div>
+
+        <!-- SVG 회로도 -->
+        <div class="w-full max-w-[500px] aspect-square relative select-none">
+          <svg id="circuit-svg" viewBox="0 0 560 560" class="w-full h-full overflow-visible" role="img" aria-label="전구 4개와 스위치 4개가 연결된 회로도">
+            <defs>
+              <!-- 켜진 전구 글로우 -->
+              <radialGradient id="bulbGlowGrad" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#fde047" stop-opacity="0.95" />
+                <stop offset="55%" stop-color="#facc15" stop-opacity="0.45" />
+                <stop offset="100%" stop-color="#facc15" stop-opacity="0" />
+              </radialGradient>
+              <!-- 켜진 전구 유리 -->
+              <radialGradient id="bulbOnGrad" cx="38%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#fef9c3" />
+                <stop offset="45%" stop-color="#facc15" />
+                <stop offset="100%" stop-color="#eab308" />
+              </radialGradient>
+              <!-- 꺼진 전구 유리 -->
+              <radialGradient id="bulbOffGrad" cx="38%" cy="35%" r="65%">
+                <stop offset="0%" stop-color="#ffffff" />
+                <stop offset="60%" stop-color="#e2e8f0" />
+                <stop offset="100%" stop-color="#cbd5e1" />
+              </radialGradient>
+              <!-- 금속 소켓 -->
+              <linearGradient id="metalBaseGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#64748b" />
+                <stop offset="35%" stop-color="#94a3b8" />
+                <stop offset="65%" stop-color="#cbd5e1" />
+                <stop offset="100%" stop-color="#475569" />
+              </linearGradient>
+            </defs>
+
+            <!-- 중앙 다이아몬드 가이드 -->
+            <polygon points="280,175 385,280 280,385 175,280" fill="#fffbeb" fill-opacity="0.6" stroke="#fde68a" stroke-width="1.5" stroke-dasharray="5 5" />
+
+            <!-- ==================== 배선 레이어 ==================== -->
+            <g id="wires-layer">
+              <!-- 스위치 A (1, 2, 4) -->
+              <line class="wire wire-A" x1="280" y1="68" x2="280" y2="175" />
+              <line class="wire wire-A" x1="280" y1="68" x2="385" y2="280" />
+              <line class="wire wire-A" x1="280" y1="68" x2="175" y2="280" />
+
+              <!-- 스위치 B (1, 2, 3) -->
+              <line class="wire wire-B" x1="492" y1="280" x2="280" y2="175" />
+              <line class="wire wire-B" x1="492" y1="280" x2="385" y2="280" />
+              <line class="wire wire-B" x1="492" y1="280" x2="280" y2="385" />
+
+              <!-- 스위치 C (2, 3, 4) -->
+              <line class="wire wire-C" x1="280" y1="492" x2="385" y2="280" />
+              <line class="wire wire-C" x1="280" y1="492" x2="280" y2="385" />
+              <line class="wire wire-C" x1="280" y1="492" x2="175" y2="280" />
+
+              <!-- 스위치 D (1, 3, 4) -->
+              <line class="wire wire-D" x1="68" y1="280" x2="280" y2="175" />
+              <line class="wire wire-D" x1="68" y1="280" x2="280" y2="385" />
+              <line class="wire wire-D" x1="68" y1="280" x2="175" y2="280" />
+            </g>
+
+            <!-- ==================== 전구 레이어 ==================== -->
+            <!-- 전구 1 (상단) -->
+            <g id="bulb-1" transform="translate(280, 140)">
+              <circle class="bulb-glow opacity-0" cx="0" cy="-12" r="56" fill="url(#bulbGlowGrad)" />
+              <circle class="bulb-highlight-ring" cx="0" cy="-6" r="42" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="6 4" />
+              <path class="bulb-glass" d="M -25 -16 C -25 -36, 25 -36, 25 -16 C 25 -2, 14 5, 13 18 L -13 18 C -14 5, -25 -2, -25 -16 Z" fill="url(#bulbOffGrad)" stroke="#94a3b8" stroke-width="2" />
+              <path d="M -6 18 L -5 -4 L 0 -10 L 5 -4 L 6 18" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="bulb-filament" />
+              <rect x="-12" y="18" width="24" height="14" rx="3" fill="url(#metalBaseGrad)" stroke="#475569" stroke-width="1.2" />
+              <line x1="-12" y1="23" x2="12" y2="23" stroke="#475569" stroke-width="1.2" />
+              <line x1="-12" y1="28" x2="12" y2="28" stroke="#475569" stroke-width="1.2" />
+              <path d="M -6 32 L 6 32 L 4 36 L -4 36 Z" fill="#334155" />
+            </g>
+            <g transform="translate(280, 204)">
+              <circle r="15" fill="#fbbf24" stroke="#ffffff" stroke-width="2.5" />
+              <text x="0" y="5" text-anchor="middle" font-size="14" font-weight="800" fill="#1e293b">1</text>
+            </g>
+
+            <!-- 전구 2 (우측) -->
+            <g id="bulb-2" transform="translate(420, 280) rotate(90)">
+              <circle class="bulb-glow opacity-0" cx="0" cy="-12" r="56" fill="url(#bulbGlowGrad)" />
+              <circle class="bulb-highlight-ring" cx="0" cy="-6" r="42" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="6 4" />
+              <path class="bulb-glass" d="M -25 -16 C -25 -36, 25 -36, 25 -16 C 25 -2, 14 5, 13 18 L -13 18 C -14 5, -25 -2, -25 -16 Z" fill="url(#bulbOffGrad)" stroke="#94a3b8" stroke-width="2" />
+              <path d="M -6 18 L -5 -4 L 0 -10 L 5 -4 L 6 18" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="bulb-filament" />
+              <rect x="-12" y="18" width="24" height="14" rx="3" fill="url(#metalBaseGrad)" stroke="#475569" stroke-width="1.2" />
+              <line x1="-12" y1="23" x2="12" y2="23" stroke="#475569" stroke-width="1.2" />
+              <line x1="-12" y1="28" x2="12" y2="28" stroke="#475569" stroke-width="1.2" />
+              <path d="M -6 32 L 6 32 L 4 36 L -4 36 Z" fill="#334155" />
+            </g>
+            <g transform="translate(356, 280)">
+              <circle r="15" fill="#fbbf24" stroke="#ffffff" stroke-width="2.5" />
+              <text x="0" y="5" text-anchor="middle" font-size="14" font-weight="800" fill="#1e293b">2</text>
+            </g>
+
+            <!-- 전구 3 (하단) -->
+            <g id="bulb-3" transform="translate(280, 420) rotate(180)">
+              <circle class="bulb-glow opacity-0" cx="0" cy="-12" r="56" fill="url(#bulbGlowGrad)" />
+              <circle class="bulb-highlight-ring" cx="0" cy="-6" r="42" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="6 4" />
+              <path class="bulb-glass" d="M -25 -16 C -25 -36, 25 -36, 25 -16 C 25 -2, 14 5, 13 18 L -13 18 C -14 5, -25 -2, -25 -16 Z" fill="url(#bulbOffGrad)" stroke="#94a3b8" stroke-width="2" />
+              <path d="M -6 18 L -5 -4 L 0 -10 L 5 -4 L 6 18" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="bulb-filament" />
+              <rect x="-12" y="18" width="24" height="14" rx="3" fill="url(#metalBaseGrad)" stroke="#475569" stroke-width="1.2" />
+              <line x1="-12" y1="23" x2="12" y2="23" stroke="#475569" stroke-width="1.2" />
+              <line x1="-12" y1="28" x2="12" y2="28" stroke="#475569" stroke-width="1.2" />
+              <path d="M -6 32 L 6 32 L 4 36 L -4 36 Z" fill="#334155" />
+            </g>
+            <g transform="translate(280, 356)">
+              <circle r="15" fill="#fbbf24" stroke="#ffffff" stroke-width="2.5" />
+              <text x="0" y="5" text-anchor="middle" font-size="14" font-weight="800" fill="#1e293b">3</text>
+            </g>
+
+            <!-- 전구 4 (좌측) -->
+            <g id="bulb-4" transform="translate(140, 280) rotate(-90)">
+              <circle class="bulb-glow opacity-0" cx="0" cy="-12" r="56" fill="url(#bulbGlowGrad)" />
+              <circle class="bulb-highlight-ring" cx="0" cy="-6" r="42" fill="none" stroke="#f59e0b" stroke-width="3" stroke-dasharray="6 4" />
+              <path class="bulb-glass" d="M -25 -16 C -25 -36, 25 -36, 25 -16 C 25 -2, 14 5, 13 18 L -13 18 C -14 5, -25 -2, -25 -16 Z" fill="url(#bulbOffGrad)" stroke="#94a3b8" stroke-width="2" />
+              <path d="M -6 18 L -5 -4 L 0 -10 L 5 -4 L 6 18" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" class="bulb-filament" />
+              <rect x="-12" y="18" width="24" height="14" rx="3" fill="url(#metalBaseGrad)" stroke="#475569" stroke-width="1.2" />
+              <line x1="-12" y1="23" x2="12" y2="23" stroke="#475569" stroke-width="1.2" />
+              <line x1="-12" y1="28" x2="12" y2="28" stroke="#475569" stroke-width="1.2" />
+              <path d="M -6 32 L 6 32 L 4 36 L -4 36 Z" fill="#334155" />
+            </g>
+            <g transform="translate(204, 280)">
+              <circle r="15" fill="#fbbf24" stroke="#ffffff" stroke-width="2.5" />
+              <text x="0" y="5" text-anchor="middle" font-size="14" font-weight="800" fill="#1e293b">4</text>
+            </g>
+
+            <!-- ==================== 스위치 레이어 ==================== -->
+            <!-- 스위치 A (상단) -->
+            <g id="switch-A" class="switch-group" tabindex="0" role="button" aria-label="스위치 A (전구 1, 2, 4 상태 반전)"
+               transform="translate(280, 44)"
+               onclick="pressSwitch('A')"
+               onmouseenter="highlightWires('A')" onmouseleave="clearHighlight()"
+               onfocus="highlightWires('A')" onblur="clearHighlight()">
+              <ellipse class="switch-cap" cx="0" cy="-14" rx="16" ry="7" fill="#94b4b9" stroke="#47666b" stroke-width="1.5" />
+              <rect class="switch-body" x="-30" y="-10" width="60" height="34" rx="7" fill="#6f969c" stroke="#47666b" stroke-width="2" />
+              <text x="0" y="14" text-anchor="middle" font-size="20" font-weight="800" fill="#ffffff">A</text>
+            </g>
+
+            <!-- 스위치 B (우측) -->
+            <g id="switch-B" class="switch-group" tabindex="0" role="button" aria-label="스위치 B (전구 1, 2, 3 상태 반전)"
+               transform="translate(516, 280)"
+               onclick="pressSwitch('B')"
+               onmouseenter="highlightWires('B')" onmouseleave="clearHighlight()"
+               onfocus="highlightWires('B')" onblur="clearHighlight()">
+              <ellipse class="switch-cap" cx="0" cy="-14" rx="16" ry="7" fill="#94b4b9" stroke="#47666b" stroke-width="1.5" />
+              <rect class="switch-body" x="-30" y="-10" width="60" height="34" rx="7" fill="#6f969c" stroke="#47666b" stroke-width="2" />
+              <text x="0" y="14" text-anchor="middle" font-size="20" font-weight="800" fill="#ffffff">B</text>
+            </g>
+
+            <!-- 스위치 C (하단) -->
+            <g id="switch-C" class="switch-group" tabindex="0" role="button" aria-label="스위치 C (전구 2, 3, 4 상태 반전)"
+               transform="translate(280, 516)"
+               onclick="pressSwitch('C')"
+               onmouseenter="highlightWires('C')" onmouseleave="clearHighlight()"
+               onfocus="highlightWires('C')" onblur="clearHighlight()">
+              <ellipse class="switch-cap" cx="0" cy="-14" rx="16" ry="7" fill="#94b4b9" stroke="#47666b" stroke-width="1.5" />
+              <rect class="switch-body" x="-30" y="-10" width="60" height="34" rx="7" fill="#6f969c" stroke="#47666b" stroke-width="2" />
+              <text x="0" y="14" text-anchor="middle" font-size="20" font-weight="800" fill="#ffffff">C</text>
+            </g>
+
+            <!-- 스위치 D (좌측) -->
+            <g id="switch-D" class="switch-group" tabindex="0" role="button" aria-label="스위치 D (전구 1, 3, 4 상태 반전)"
+               transform="translate(44, 280)"
+               onclick="pressSwitch('D')"
+               onmouseenter="highlightWires('D')" onmouseleave="clearHighlight()"
+               onfocus="highlightWires('D')" onblur="clearHighlight()">
+              <ellipse class="switch-cap" cx="0" cy="-14" rx="16" ry="7" fill="#94b4b9" stroke="#47666b" stroke-width="1.5" />
+              <rect class="switch-body" x="-30" y="-10" width="60" height="34" rx="7" fill="#6f969c" stroke="#47666b" stroke-width="2" />
+              <text x="0" y="14" text-anchor="middle" font-size="20" font-weight="800" fill="#ffffff">D</text>
+            </g>
+          </svg>
+        </div>
+
+        <!-- 회로도 하단 컨트롤 버튼 -->
+        <div class="w-full mt-5 pt-4 border-t border-slate-100 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <button id="btn-reset" onclick="resetSimulator()"
+                  class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-bold text-sm transition flex items-center justify-center gap-1.5">
+            <span>↺</span> 초기화
+          </button>
+          <button id="btn-undo" onclick="undoStep()" disabled
+                  class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none active:scale-95 text-slate-700 font-bold text-sm transition flex items-center justify-center gap-1.5">
+            <span>↩</span> 되돌리기
+          </button>
+          <button id="btn-auto" onclick="runAutoSolve()"
+                  class="col-span-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-[0.98] text-white font-extrabold text-sm shadow-sm transition flex items-center justify-center gap-2">
+            <span>▶</span> 자동 탐색 (A→B→C→D)
+          </button>
+        </div>
+      </section>
+
+      <!-- 우측: 상태 대시보드 -->
+      <aside class="lg:col-span-5 flex flex-col gap-5">
+
+        <!-- 1. 현재 상태 (이진수 표) -->
+        <div class="bg-white rounded-3xl border border-amber-200/80 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-3.5">
+            <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+              <span class="w-2 h-5 rounded-full bg-purple-500"></span>
+              현재 상태 (이진수 표)
+            </h2>
+            <div class="flex items-center gap-2">
+              <span id="binary-code-badge" class="font-mono text-base font-extrabold px-3 py-1 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 tracking-widest">
+                0000
+              </span>
+              <span class="text-xs text-slate-400 font-bold">→</span>
+              <span class="font-mono text-xs font-extrabold px-2.5 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200">
+                1111
+              </span>
+            </div>
+          </div>
+
+          <div class="overflow-hidden rounded-2xl border border-purple-200/80">
+            <table class="w-full text-center border-collapse">
+              <thead>
+                <tr class="bg-purple-100/70 text-purple-900 text-sm font-bold">
+                  <th class="py-2.5 px-2 border-r border-purple-200/80 w-1/5">전구</th>
+                  <th class="py-2.5 px-2 border-r border-purple-200/80">1</th>
+                  <th class="py-2.5 px-2 border-r border-purple-200/80">2</th>
+                  <th class="py-2.5 px-2 border-r border-purple-200/80">3</th>
+                  <th class="py-2.5 px-2">4</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="text-lg font-mono font-extrabold">
+                  <td class="py-3 px-2 bg-purple-50/70 text-purple-900 text-sm font-sans font-bold border-t border-r border-purple-200/80">상태</td>
+                  <td id="bit-cell-0" class="py-3 px-2 border-t border-r border-purple-200/80 text-slate-400 transition-colors">0</td>
+                  <td id="bit-cell-1" class="py-3 px-2 border-t border-r border-purple-200/80 text-slate-400 transition-colors">0</td>
+                  <td id="bit-cell-2" class="py-3 px-2 border-t border-r border-purple-200/80 text-slate-400 transition-colors">0</td>
+                  <td id="bit-cell-3" class="py-3 px-2 border-t border-purple-200/80 text-slate-400 transition-colors">0</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mt-3 flex items-center justify-between text-xs text-slate-500">
+            <span>0: 꺼짐(OFF) · 1: 켜짐(ON)</span>
+            <span class="font-bold text-slate-700">
+              조작 횟수: <span id="press-count" class="text-teal-700 font-extrabold text-sm">0</span>회
+            </span>
+          </div>
+        </div>
+
+        <!-- 2. 탐색 경로 기록 -->
+        <div class="bg-white rounded-3xl border border-amber-200/80 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-extrabold text-slate-800 flex items-center gap-2">
+              <span class="w-2 h-5 rounded-full bg-teal-500"></span>
+              탐색 경로 기록
+            </h2>
+            <span class="text-xs font-medium text-slate-400">상태 공간 변화</span>
+          </div>
+
+          <div id="history-container" class="flex flex-wrap items-center gap-1.5 max-h-56 overflow-y-auto p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-xs">
+            <!-- 동적으로 생성됨 -->
+          </div>
+
+          <div class="mt-3.5 p-3 rounded-xl bg-amber-50/70 border border-amber-100 text-xs text-slate-600 leading-relaxed space-y-1">
+            <p>• <strong>횟수 규칙:</strong> 같은 스위치를 짝수 번 누르면 원래 상태로 돌아옵니다.</p>
+            <p>• <strong>순서 규칙:</strong> 스위치를 누르는 순서는 최종 결과에 영향을 미치지 않습니다.</p>
+          </div>
+        </div>
+
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    /**
+     * 교과서 [전구 켜기 문제] 스위치-전구 연결 매핑
+     * 배열 인덱스는 전구 번호 - 1 (0: ①, 1: ②, 2: ③, 3: ④)
+     */
+    const SWITCH_MAP = {
+      A: [0, 1, 3], // 1, 2, 4번 전구
+      B: [0, 1, 2], // 1, 2, 3번 전구
+      C: [1, 2, 3], // 2, 3, 4번 전구
+      D: [0, 2, 3], // 1, 3, 4번 전구
+    };
+
+    const SWITCH_DESC = {
+      A: '스위치 A → ①, ②, ④번 전구 상태 반전',
+      B: '스위치 B → ①, ②, ③번 전구 상태 반전',
+      C: '스위치 C → ②, ③, ④번 전구 상태 반전',
+      D: '스위치 D → ①, ③, ④번 전구 상태 반전',
+    };
+
+    // 상태 변수
+    let bulbs = [0, 0, 0, 0];
+    let history = [{ switchPressed: null, state: '0000' }];
+    let autoTimers = [];
+
+    /**
+     * 현재 전구 상태를 4비트 문자열로 반환
+     */
+    function getStateString() {
+      return bulbs.join('');
+    }
+
+    /**
+     * 스위치 누르기 처리
+     * @param {string} switchKey - 'A' | 'B' | 'C' | 'D'
+     * @param {boolean} isAuto - 자동 탐색 실행 여부
+     */
+    function pressSwitch(switchKey, isAuto = false) {
+      if (!SWITCH_MAP[switchKey]) return;
+      if (!isAuto && autoTimers.length > 0) {
+        stopAutoSolve();
+      }
+
+      // 연결된 3개 전구 상태 반전 (0 <-> 1)
+      SWITCH_MAP[switchKey].forEach((idx) => {
+        bulbs[idx] = bulbs[idx] === 0 ? 1 : 0;
+      });
+
+      // 스위치 눌림 애니메이션 효과
+      const swEl = document.getElementById(`switch-${switchKey}`);
+      if (swEl) {
+        swEl.classList.add('pressed');
+        setTimeout(() => swEl.classList.remove('pressed'), 130);
+      }
+
+      // 탐색 경로 기록 추가
+      history.push({
+        switchPressed: switchKey,
+        state: getStateString(),
+      });
+
+      render();
+    }
+
+    /**
+     * 특정 스위치에 연결된 배선 3개 및 전구 3개 강조
+     */
+    function highlightWires(switchKey) {
+      const allWires = document.querySelectorAll('.wire');
+      allWires.forEach((wire) => {
+        if (wire.classList.contains(`wire-${switchKey}`)) {
+          wire.classList.add('highlighted');
+          wire.classList.remove('dimmed');
+        } else {
+          wire.classList.add('dimmed');
+          wire.classList.remove('highlighted');
+        }
+      });
+
+      for (let i = 0; i < 4; i++) {
+        const bulbEl = document.getElementById(`bulb-${i + 1}`);
+        if (!bulbEl) continue;
+        if (SWITCH_MAP[switchKey] && SWITCH_MAP[switchKey].includes(i)) {
+          bulbEl.classList.add('bulb-highlighted');
+        } else {
+          bulbEl.classList.remove('bulb-highlighted');
+        }
+      }
+
+      const hint = document.getElementById('hover-hint');
+      if (hint && SWITCH_DESC[switchKey]) {
+        hint.textContent = SWITCH_DESC[switchKey];
+      }
+    }
+
+    /**
+     * 배선 및 전구 강조 해제
+     */
+    function clearHighlight() {
+      const allWires = document.querySelectorAll('.wire');
+      allWires.forEach((wire) => {
+        wire.classList.remove('highlighted', 'dimmed');
+      });
+
+      for (let i = 0; i < 4; i++) {
+        const bulbEl = document.getElementById(`bulb-${i + 1}`);
+        if (bulbEl) bulbEl.classList.remove('bulb-highlighted');
+      }
+
+      const hint = document.getElementById('hover-hint');
+      if (hint) {
+        hint.textContent = '스위치에 마우스를 올리면 연결된 전구가 표시됩니다';
+      }
+    }
+
+    /**
+     * 되돌리기 (Undo)
+     */
+    function undoStep() {
+      if (autoTimers.length > 0) stopAutoSolve();
+      if (history.length <= 1) return;
+
+      history.pop();
+      const prevState = history[history.length - 1].state;
+      bulbs = prevState.split('').map(Number);
+      render();
+    }
+
+    /**
+     * 시뮬레이터 초기화
+     */
+    function resetSimulator() {
+      stopAutoSolve();
+      bulbs = [0, 0, 0, 0];
+      history = [{ switchPressed: null, state: '0000' }];
+      clearHighlight();
+      render();
+    }
+
+    /**
+     * 자동 탐색 중단
+     */
+    function stopAutoSolve() {
+      autoTimers.forEach((t) => clearTimeout(t));
+      autoTimers = [];
+      const btnAuto = document.getElementById('btn-auto');
+      if (btnAuto) {
+        btnAuto.disabled = false;
+        btnAuto.innerHTML = '<span>▶</span> 자동 탐색 (A→B→C→D)';
+      }
+    }
+
+    /**
+     * 교과서 탐색 전략 (A → B → C → D) 자동 시연
+     */
+    function runAutoSolve() {
+      resetSimulator();
+      const steps = ['A', 'B', 'C', 'D'];
+      const btnAuto = document.getElementById('btn-auto');
+      if (btnAuto) {
+        btnAuto.disabled = true;
+        btnAuto.innerHTML = '<span>⏳</span> 자동 탐색 진행 중...';
+      }
+
+      steps.forEach((sw, index) => {
+        const timer = setTimeout(() => {
+          highlightWires(sw);
+          pressSwitch(sw, true);
+
+          if (index === steps.length - 1) {
+            const endTimer = setTimeout(() => {
+              clearHighlight();
+              stopAutoSolve();
+            }, 600);
+            autoTimers.push(endTimer);
+          }
+        }, (index + 1) * 700);
+        autoTimers.push(timer);
+      });
+    }
+
+    /**
+     * 전체 UI 렌더링 (전구, 이진수 표, 탐색 경로, 목표 달성 배너)
+     */
+    function render() {
+      const stateStr = getStateString();
+      const isGoal = stateStr === '1111';
+
+      // 1. SVG 전구 및 이진수 표 셀 업데이트
+      bulbs.forEach((val, idx) => {
+        const bulbGroup = document.getElementById(`bulb-${idx + 1}`);
+        if (bulbGroup) {
+          const glass = bulbGroup.querySelector('.bulb-glass');
+          const glow = bulbGroup.querySelector('.bulb-glow');
+          const filament = bulbGroup.querySelector('.bulb-filament');
+
+          if (val === 1) {
+            glass.setAttribute('fill', 'url(#bulbOnGrad)');
+            glass.setAttribute('stroke', '#d97706');
+            glow.classList.remove('opacity-0');
+            glow.classList.add('opacity-100');
+            filament.setAttribute('stroke', '#b45309');
+          } else {
+            glass.setAttribute('fill', 'url(#bulbOffGrad)');
+            glass.setAttribute('stroke', '#94a3b8');
+            glow.classList.remove('opacity-100');
+            glow.classList.add('opacity-0');
+            filament.setAttribute('stroke', '#94a3b8');
+          }
+        }
+
+        const cell = document.getElementById(`bit-cell-${idx}`);
+        if (cell) {
+          cell.textContent = val;
+          if (val === 1) {
+            cell.className = 'py-3 px-2 border-t border-purple-200/80 bg-amber-100/80 text-amber-700 transition-colors' + (idx < 3 ? ' border-r' : '');
+          } else {
+            cell.className = 'py-3 px-2 border-t border-purple-200/80 bg-white text-slate-400 transition-colors' + (idx < 3 ? ' border-r' : '');
+          }
+        }
+      });
+
+      // 2. 4비트 코드 배지 업데이트
+      const badge = document.getElementById('binary-code-badge');
+      if (badge) {
+        badge.textContent = stateStr;
+        if (isGoal) {
+          badge.className = 'font-mono text-base font-extrabold px-3 py-1 rounded-xl bg-amber-400 text-amber-950 border border-amber-500 tracking-widest shadow-sm';
+        } else {
+          badge.className = 'font-mono text-base font-extrabold px-3 py-1 rounded-xl bg-purple-50 text-purple-700 border border-purple-200 tracking-widest';
+        }
+      }
+
+      // 3. 조작 횟수 및 되돌리기 버튼 상태
+      const pressCount = history.length - 1;
+      document.getElementById('press-count').textContent = pressCount;
+      document.getElementById('btn-undo').disabled = pressCount === 0;
+
+      // 4. 탐색 경로(히스토리) 렌더링
+      const historyContainer = document.getElementById('history-container');
+      historyContainer.innerHTML = '';
+      history.forEach((item, idx) => {
+        if (idx > 0) {
+          const arrow = document.createElement('span');
+          arrow.className = 'text-slate-400 font-bold mx-0.5';
+          arrow.textContent = '→';
+          historyContainer.appendChild(arrow);
+        }
+
+        const chip = document.createElement('span');
+        const isLast = idx === history.length - 1;
+        const isGoalChip = item.state === '1111';
+
+        let chipClass = 'inline-flex items-center gap-1 px-2 py-1 rounded-lg font-mono font-bold border ';
+        if (isGoalChip) {
+          chipClass += 'bg-amber-100 text-amber-900 border-amber-400';
+        } else if (isLast) {
+          chipClass += 'bg-teal-50 text-teal-800 border-teal-300';
+        } else {
+          chipClass += 'bg-white text-slate-600 border-slate-200';
+        }
+        chip.className = chipClass;
+
+        if (item.switchPressed) {
+          chip.innerHTML = `<span class="px-1.5 py-0.5 rounded bg-teal-600 text-white text-[10px] leading-none font-sans">${item.switchPressed}</span><span>${item.state}</span>`;
+        } else {
+          chip.textContent = item.state;
+        }
+        historyContainer.appendChild(chip);
+      });
+      historyContainer.scrollTop = historyContainer.scrollHeight;
+
+      // 5. 목표 상태 달성 배너 표시
+      const goalBanner = document.getElementById('goal-banner');
+      const goalDetail = document.getElementById('goal-detail');
+      if (isGoal) {
+        goalBanner.classList.remove('hidden');
+        goalDetail.textContent = `총 ${pressCount}번의 스위치 조작으로 목표 상태(1111)에 도달했습니다!`;
+      } else {
+        goalBanner.classList.add('hidden');
+      }
+    }
+
+    // 키보드 단축키 지원 (A, B, C, D)
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      const key = e.key.toUpperCase();
+      if (SWITCH_MAP[key]) {
+        e.preventDefault();
+        pressSwitch(key);
+      }
+    });
+
+    // 초기 렌더링 실행
+    window.onload = function () {
+      render();
+    };
+  </script>
+</body>
+</html>
