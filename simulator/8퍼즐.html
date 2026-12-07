@@ -1,0 +1,1322 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>8 퍼즐 탐색 시뮬레이터 (DFS & BFS) - 인공지능 기초</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Sans KR & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#f5f3ff',
+              100: '#ede9fe',
+              200: '#ddd6fe',
+              300: '#c4b5fd',
+              400: '#a78bfa',
+              500: '#8b5cf6',
+              600: '#7c3aed',
+              700: '#6d28d9',
+              800: '#5b21b6',
+              900: '#4c1d95',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 커스텀 스크롤바 및 애니메이션 */
+    body {
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #1e293b;
+    }
+
+    @keyframes pulseRing {
+      0% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0.45); }
+      70% { box-shadow: 0 0 0 10px rgba(124, 58, 237, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(124, 58, 237, 0); }
+    }
+
+    @keyframes goalGlow {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.5); }
+      70% { box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    .node-current {
+      animation: pulseRing 1.8s infinite;
+    }
+
+    .node-goal {
+      animation: goalGlow 2s infinite;
+    }
+
+    .tree-scroll::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .tree-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 8px;
+    }
+    .tree-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 8px;
+    }
+    .tree-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    .puzzle-tile {
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 상단 헤더 & 통합 컨트롤 바 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2.5 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-brand-600 text-white flex items-center justify-center shadow-md font-bold text-base shrink-0">
+          8
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">8 퍼즐 탐색 시뮬레이터</h1>
+          <span id="modeBadge" class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-700">
+            22개정 교과서 예제
+          </span>
+        </div>
+      </div>
+
+      <!-- 우측 액션 버튼 -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <button id="btnOpenCustom" class="px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-brand-50 text-brand-700 hover:bg-brand-100 border border-brand-200 transition flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          직접 퍼즐 섞기
+        </button>
+        <button id="btnResetTextbook" class="hidden px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200 transition">
+          교과서 예제 복원
+        </button>
+      </div>
+    </div>
+
+    <!-- 모드 선택 탭 + 통합 재생 컨트롤 바 -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 py-1.5">
+      <nav class="flex gap-1 sm:gap-2 overflow-x-auto" aria-label="탐색 알고리즘 탭">
+        <button data-tab="dfs" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-brand-600 text-brand-700 whitespace-nowrap transition">
+          깊이 우선 탐색 (DFS)
+        </button>
+        <button data-tab="bfs" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition">
+          너비 우선 탐색 (BFS)
+        </button>
+        <button data-tab="compare" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition flex items-center gap-1.5">
+          <span>DFS vs BFS 비교</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 font-bold">동시 재생</span>
+        </button>
+      </nav>
+
+      <!-- 컴팩트 재생 컨트롤 -->
+      <div class="flex items-center gap-2 flex-wrap pb-1 lg:pb-0">
+        <span id="stepCounter" class="text-xs font-bold text-brand-700 bg-brand-50 border border-brand-100 px-2.5 py-1 rounded-lg">단계 1 / 5</span>
+        <div class="flex items-center gap-1">
+          <button id="btnFirst" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition" title="처음으로">처음</button>
+          <button id="btnPrev" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition" title="이전 단계">이전</button>
+          <button id="btnPlay" class="px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs flex items-center gap-1 shadow-sm transition" title="자동 재생/일시정지">
+            <svg id="playIcon" class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"/></svg>
+            <span id="playText">자동 재생</span>
+          </button>
+          <button id="btnNext" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition" title="다음 단계">다음</button>
+        </div>
+        <div class="flex items-center gap-1.5 pl-1 border-l border-slate-200">
+          <label for="speedSlider" class="text-[11px] text-slate-500 font-medium">속도</label>
+          <input id="speedSlider" type="range" min="400" max="2200" step="200" value="1200" class="w-16 sm:w-20 accent-brand-600 cursor-pointer" style="direction: rtl;" />
+          <span id="speedLabel" class="text-[11px] font-semibold text-slate-700 w-8 text-right">1.0x</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- 메인 콘텐츠 영역 -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4">
+
+    <!-- ===================== 단일 모드 뷰 (DFS / BFS) ===================== -->
+    <div id="singleView" class="flex flex-col gap-4">
+
+      <!-- 1. 최상단: 상태 공간 트리 캔버스 (전체 너비) -->
+      <section class="w-full bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+        <!-- 캔버스 상단 툴바 -->
+        <div class="px-4 py-2.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+          <div class="flex items-center gap-2">
+            <h2 id="treeTitle" class="text-sm font-bold text-slate-800">상태 공간 트리 (깊이 우선 탐색 · DFS)</h2>
+            <span class="text-xs text-slate-400 hidden sm:inline">| 이동 순서: 위 → 왼쪽 → 오른쪽 → 아래</span>
+          </div>
+
+          <!-- 범례 및 줌 컨트롤 -->
+          <div class="flex items-center gap-3 flex-wrap">
+            <div class="flex items-center gap-2.5 text-[11px] font-medium text-slate-600">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-brand-600"></span>현재 방문</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-brand-200 border border-brand-400"></span>방문 완료</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-white border border-dashed border-slate-400"></span>대기 중</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>목표 도달</span>
+            </div>
+            <div class="flex items-center bg-white border border-slate-200 rounded-lg overflow-hidden">
+              <button id="btnZoomOut" class="px-2 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100" title="축소">−</button>
+              <span id="zoomLabel" class="px-2 py-1 text-xs font-semibold text-slate-700 border-x border-slate-200">100%</span>
+              <button id="btnZoomIn" class="px-2 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100" title="확대">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 트리 렌더링 영역 -->
+        <div id="treeViewport" class="tree-scroll overflow-auto p-4 sm:p-6 min-h-[420px] lg:min-h-[500px] flex justify-center items-start bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:20px_20px]">
+          <div id="treeCanvas" class="relative origin-top transition-transform duration-200">
+            <!-- SVG 간선 + HTML 노드 카드가 동적으로 배치됨 -->
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 하단: 현재/목표 퍼즐 상태 & 핵심 통계 패널 -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+
+        <!-- 좌측: 현재 상태 & 목표 상태 보드 카드 -->
+        <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-brand-600"></span>
+              <span id="boardTitle">현재 탐색 상태 (노드 ①)</span>
+            </h2>
+            <span id="inspectBadge" class="hidden text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-medium">
+              선택 노드 보기
+            </span>
+          </div>
+
+          <div class="flex items-center justify-around gap-4 my-auto">
+            <!-- 현재 3x3 퍼즐 보드 -->
+            <div class="flex flex-col items-center">
+              <div id="currentBoard" class="grid grid-cols-3 gap-1.5 p-2 bg-brand-50 rounded-xl border-2 border-brand-200 w-32 h-32 sm:w-36 sm:h-36">
+                <!-- JS로 렌더링 -->
+              </div>
+              <span class="text-xs text-slate-600 mt-1.5 font-semibold">현재 상태</span>
+            </div>
+
+            <!-- 화살표 -->
+            <div class="text-slate-300">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/></svg>
+            </div>
+
+            <!-- 목표 3x3 보드 -->
+            <div class="flex flex-col items-center">
+              <div id="goalBoard" class="grid grid-cols-3 gap-1 p-1.5 bg-emerald-50 rounded-xl border border-emerald-200 w-24 h-24 sm:w-28 sm:h-28">
+                <!-- JS로 렌더링 -->
+              </div>
+              <span class="text-xs text-emerald-700 mt-1.5 font-semibold">목표 상태</span>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-slate-400 mt-3 text-center">
+            위 상태 공간 트리의 노드를 클릭하면 해당 상태가 여기에 표시됩니다.
+          </p>
+        </div>
+
+        <!-- 우측: 핵심 수치 통계 및 방문 순서 -->
+        <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between gap-3">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-sm font-bold text-slate-800">탐색 현황</h3>
+              <span id="statStepText" class="text-xs font-semibold text-brand-700">단계 1 / 5</span>
+            </div>
+            <!-- 진행 바 -->
+            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-3">
+              <div id="progressBar" class="h-full bg-brand-600 transition-all duration-300 rounded-full" style="width: 20%;"></div>
+            </div>
+
+            <!-- 핵심 수치 그리드 -->
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                <div class="text-[11px] text-slate-500 font-medium">방문 노드 수</div>
+                <div id="statVisitedCount" class="text-lg font-bold text-brand-700">0개</div>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                <div class="text-[11px] text-slate-500 font-medium">생성 노드 수</div>
+                <div id="statGeneratedCount" class="text-lg font-bold text-slate-800">1개</div>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                <div class="text-[11px] text-slate-500 font-medium">현재 깊이</div>
+                <div id="statDepth" class="text-lg font-bold text-indigo-700">0</div>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2.5 border border-slate-100">
+                <div class="text-[11px] text-slate-500 font-medium">경로 길이</div>
+                <div id="statPathLen" class="text-lg font-bold text-emerald-700">-</div>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-xs font-semibold text-slate-600 mb-1.5">방문 순서</div>
+            <div id="visitedTrail" class="flex flex-wrap items-center gap-1 text-xs font-semibold text-brand-800 bg-slate-50 p-2.5 rounded-xl border border-slate-100 min-h-[38px]">
+              <!-- JS 렌더링 -->
+            </div>
+          </div>
+        </div>
+
+      </section>
+    </div>
+
+    <!-- ===================== 비교 모드 뷰 (DFS vs BFS) ===================== -->
+    <div id="compareView" class="hidden flex flex-col gap-4">
+      <!-- 1. 최상단: 나란히 배치된 2개의 상태 공간 트리 -->
+      <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <!-- 좌측: DFS -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+          <div class="px-4 py-2.5 bg-brand-50 border-b border-brand-100 flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-brand-900">깊이 우선 탐색 (DFS)</h3>
+              <p class="text-[11px] text-brand-700">수직 방향 우선 탐색</p>
+            </div>
+            <div class="text-right">
+              <div id="cmpDfsStats" class="text-xs font-bold text-brand-800">방문 0 / 생성 1</div>
+              <div id="cmpDfsStatus" class="text-[11px] text-slate-500">탐색 진행 중</div>
+            </div>
+          </div>
+          <div class="tree-scroll overflow-auto p-4 h-[460px] flex justify-center items-start bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:18px_18px]">
+            <div id="cmpDfsCanvas" class="relative origin-top"></div>
+          </div>
+        </div>
+
+        <!-- 우측: BFS -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+          <div class="px-4 py-2.5 bg-indigo-50 border-b border-indigo-100 flex items-center justify-between">
+            <div>
+              <h3 class="text-sm font-bold text-indigo-900">너비 우선 탐색 (BFS)</h3>
+              <p class="text-[11px] text-indigo-700">수평 방향 우선 탐색</p>
+            </div>
+            <div class="text-right">
+              <div id="cmpBfsStats" class="text-xs font-bold text-indigo-800">방문 0 / 생성 1</div>
+              <div id="cmpBfsStatus" class="text-[11px] text-slate-500">탐색 진행 중</div>
+            </div>
+          </div>
+          <div class="tree-scroll overflow-auto p-4 h-[460px] flex justify-center items-start bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:18px_18px]">
+            <div id="cmpBfsCanvas" class="relative origin-top"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 하단: 핵심 개념 비교표 -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
+        <h3 class="text-sm font-bold text-slate-800 mb-2.5">DFS vs BFS 비교 요약</h3>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <th class="py-2 px-3 font-semibold">구분</th>
+                <th class="py-2 px-3 font-semibold text-brand-700">깊이 우선 탐색 (DFS)</th>
+                <th class="py-2 px-3 font-semibold text-indigo-700">너비 우선 탐색 (BFS)</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-slate-700">
+              <tr>
+                <td class="py-2 px-3 font-semibold bg-slate-50/50">탐색 방향</td>
+                <td class="py-2 px-3">수직 방향 (자식 노드를 깊게 먼저 탐색)</td>
+                <td class="py-2 px-3">수평 방향 (같은 깊이의 형제 노드를 먼저 탐색)</td>
+              </tr>
+              <tr>
+                <td class="py-2 px-3 font-semibold bg-slate-50/50">교과서 예제 결과</td>
+                <td class="py-2 px-3">방문 4회 (①→②→⑤→⑥), 생성 7개</td>
+                <td class="py-2 px-3">방문 10회 (①→②→③→④→⑤→⑥→⑦→⑧→⑨→⑩), 생성 11개</td>
+              </tr>
+              <tr>
+                <td class="py-2 px-3 font-semibold bg-slate-50/50">최단 경로 보장</td>
+                <td class="py-2 px-3">보장하지 않음</td>
+                <td class="py-2 px-3"><strong class="text-emerald-700">항상 최단 경로 보장</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================== 직접 퍼즐 섞기 모달 ===================== -->
+  <div id="customModal" class="fixed inset-0 z-50 hidden bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-5 sm:p-6">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-bold text-slate-900">직접 퍼즐 섞기 (실험 모드)</h3>
+        <button id="btnCloseModal" class="text-slate-400 hover:text-slate-700 p-1 rounded-lg">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 mb-4 leading-relaxed">
+        빈칸 주변의 숫자판을 클릭해 원하는 초기 상태를 만들어 보세요! 목표 상태에서 <strong>2~4번 정도</strong> 섞으면 트리가 한눈에 보기 좋게 생성됩니다.
+      </p>
+
+      <div class="flex flex-col items-center mb-4">
+        <div id="customBoard" class="grid grid-cols-3 gap-2 p-2.5 bg-brand-50 rounded-2xl border-2 border-brand-200 w-48 h-48">
+          <!-- JS 렌더링 -->
+        </div>
+        <div id="customMsg" class="text-xs font-medium text-brand-700 mt-2 h-4">빈칸과 인접한 타일을 클릭하세요.</div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 mb-4">
+        <button id="btnShuffle3" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+          목표에서 3회 랜덤 섞기
+        </button>
+        <button id="btnSetTextbookInModal" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition">
+          교과서 초기 상태로
+        </button>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-3 border-t border-slate-100">
+        <button id="btnCancelModal" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition">취소</button>
+        <button id="btnApplyCustom" class="px-4 py-2 rounded-xl text-xs font-bold bg-brand-600 hover:bg-brand-700 text-white shadow-sm transition">이 상태로 탐색 시작</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== 시뮬레이터 핵심 스크립트 ===================== -->
+  <script>
+    // =========================================================================
+    // 1. 상수 및 교과서 기본 데이터 정의
+    // =========================================================================
+    const TEXTBOOK_INITIAL = [2, 0, 3, 1, 8, 4, 7, 6, 5]; // 0은 빈칸
+    const GOAL_STATE       = [1, 2, 3, 8, 0, 4, 7, 6, 5];
+
+    // 이동 방향 정의 (교과서 순서: 위 → 왼쪽 → 오른쪽 → 아래)
+    // 빈칸의 해당 방향에 있는 숫자판을 빈칸으로 옮김 = 빈칸이 해당 방향으로 이동
+    const MOVES = [
+      { name: '위',     dr: -1, dc: 0 },
+      { name: '왼쪽',   dr: 0,  dc: -1 },
+      { name: '오른쪽', dr: 0,  dc: 1 },
+      { name: '아래',   dr: 1,  dc: 0 }
+    ];
+
+    // 원형 번호 변환 헬퍼 (1~20은 ①~⑳, 그 이상은 숫자)
+    const CIRCLED = ['','①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩','⑪','⑫','⑬','⑭','⑮','⑯','⑰','⑱','⑲','⑳'];
+    function numBadge(n) {
+      return (n >= 1 && n <= 20) ? CIRCLED[n] : String(n);
+    }
+
+    function stateKey(arr) {
+      return arr.join(',');
+    }
+
+    function isGoal(arr) {
+      for (let i = 0; i < 9; i++) if (arr[i] !== GOAL_STATE[i]) return false;
+      return true;
+    }
+
+    // 가능한 다음 상태 계산 (제외된 방향의 이유도 함께 반환)
+    function getNextMoves(board, parentKey, visitedKeys) {
+      const zeroIdx = board.indexOf(0);
+      const r = Math.floor(zeroIdx / 3);
+      const c = zeroIdx % 3;
+      const valid = [];
+      const skipped = [];
+
+      for (const m of MOVES) {
+        const nr = r + m.dr;
+        const nc = c + m.dc;
+        if (nr < 0 || nr > 2 || nc < 0 || nc > 2) {
+          skipped.push({ move: m.name, reason: '벽(숫자판 없음)' });
+          continue;
+        }
+        const next = board.slice();
+        const targetIdx = nr * 3 + nc;
+        next[zeroIdx] = next[targetIdx];
+        next[targetIdx] = 0;
+        const key = stateKey(next);
+
+        if (parentKey && key === parentKey) {
+          skipped.push({ move: m.name, reason: '부모 노드와 중복' });
+          continue;
+        }
+        if (visitedKeys.has(key)) {
+          skipped.push({ move: m.name, reason: '이미 탐색한 상태와 중복' });
+          continue;
+        }
+        valid.push({ move: m.name, state: next, key });
+      }
+      return { valid, skipped };
+    }
+
+    // =========================================================================
+    // 2. 탐색 시뮬레이션 트레이스(단계별 스냅샷) 생성기
+    // =========================================================================
+
+    /**
+     * DFS 시뮬레이션 트레이스 생성
+     * - 교과서 예제일 경우 정확히 ①→②→⑤→⑥ (생성 7개, 방문 4개) 흐름을 따름
+     * - 커스텀 퍼즐일 경우 깊이 제한(maxDepth=6) 및 노드 제한(maxNodes=24) 적용
+     */
+    function buildDfsTrace(initialBoard) {
+      const nodes = []; // { id, state, key, parentId, move, depth, children: [] }
+      const steps = []; // 각 단계 스냅샷
+      const visitedKeys = new Set();
+
+      const root = { id: 1, state: initialBoard.slice(), key: stateKey(initialBoard), parentId: null, move: null, depth: 0, children: [] };
+      nodes.push(root);
+
+      const stack = [1]; // 노드 ID 스택 (앞쪽이 top으로 취급하여 왼쪽 자식이 먼저 나오게 함)
+      const visitedOrder = [];
+      let goalNodeId = null;
+
+      const MAX_DEPTH = 6;
+      const MAX_NODES = 24;
+
+      // 초기 스냅샷 (방문 시작 전 또는 ① 방문 직전)
+      steps.push({
+        currentId: 1,
+        visitedOrder: [],
+        generatedIds: [1],
+        frontier: [1],
+        goalNodeId: null,
+        title: '탐색 준비 (초기 상태 ①)',
+        explain: '초기 상태 노드 ①에서 깊이 우선 탐색(DFS)을 시작합니다. 현재 상태에서 목표 상태와 일치하는지 확인하고, 이동 가능한 자식 노드를 생성합니다.'
+      });
+
+      while (stack.length > 0 && nodes.length <= MAX_NODES) {
+        const currId = stack.shift(); // 가장 왼쪽(최근 생성된 첫 번째) 자식 꺼내기
+        const curr = nodes[currId - 1];
+        visitedOrder.push(currId);
+        visitedKeys.add(curr.key);
+
+        // 목표 도달 확인
+        if (isGoal(curr.state)) {
+          goalNodeId = currId;
+          steps.push({
+            currentId: currId,
+            visitedOrder: visitedOrder.slice(),
+            generatedIds: nodes.map(n => n.id),
+            frontier: stack.slice(),
+            goalNodeId,
+            title: `목표 상태 도달! (노드 ${numBadge(currId)})`,
+            explain: `방문한 노드 ${numBadge(currId)}이(가) 목표 상태와 일치합니다! 탐색을 종료합니다. (총 방문 ${visitedOrder.length}개, 생성 ${nodes.length}개)`
+          });
+          break;
+        }
+
+        // 깊이 제한 확인
+        if (curr.depth >= MAX_DEPTH) {
+          steps.push({
+            currentId: currId,
+            visitedOrder: visitedOrder.slice(),
+            generatedIds: nodes.map(n => n.id),
+            frontier: stack.slice(),
+            goalNodeId: null,
+            title: `노드 ${numBadge(currId)} 방문 (깊이 제한 도달)`,
+            explain: `노드 ${numBadge(currId)}은(는) 목표 상태가 아니며 최대 탐색 깊이(${MAX_DEPTH})에 도달하여 더 이상 자식 노드를 생성하지 않고 되돌아갑니다(백트래킹).`
+          });
+          continue;
+        }
+
+        const parentKey = curr.parentId ? nodes[curr.parentId - 1].key : null;
+        const { valid, skipped } = getNextMoves(curr.state, parentKey, visitedKeys);
+
+        const createdIds = [];
+        for (const item of valid) {
+          if (nodes.length >= MAX_NODES) break;
+          const newId = nodes.length + 1;
+          const child = {
+            id: newId,
+            state: item.state,
+            key: item.key,
+            parentId: currId,
+            move: item.move,
+            depth: curr.depth + 1,
+            children: []
+          };
+          nodes.push(child);
+          curr.children.push(newId);
+          createdIds.push(newId);
+        }
+
+        // DFS: 생성된 자식들을 왼쪽 순서대로 스택의 맨 앞에 추가
+        stack.unshift(...createdIds);
+
+        // 해설 문구 생성
+        const dupSkipped = skipped.filter(s => s.reason.includes('중복')).map(s => `'${s.move}'(${s.reason})`);
+        const createdText = createdIds.map(id => `${numBadge(id)}(${nodes[id - 1].move})`).join(', ');
+        let explain = `노드 ${numBadge(currId)}을(를) 방문했습니다. 목표 상태가 아니므로 가능한 작업을 수행해 자식 노드 ${createdText || '(없음)'}을(를) 생성합니다.`;
+        if (dupSkipped.length > 0) {
+          explain += ` ${dupSkipped.join(', ')} 작업은 제외되었습니다.`;
+        }
+        if (createdIds.length > 0) {
+          explain += ` 깊이 우선 탐색 규칙에 따라 가장 왼쪽 자식인 ${numBadge(createdIds[0])}번 노드를 다음에 방문합니다.`;
+        }
+
+        steps.push({
+          currentId: currId,
+          visitedOrder: visitedOrder.slice(),
+          generatedIds: nodes.map(n => n.id),
+          frontier: stack.slice(),
+          goalNodeId: null,
+          title: `노드 ${numBadge(currId)} 방문 및 자식 생성`,
+          explain
+        });
+      }
+
+      if (!goalNodeId) {
+        steps.push({
+          currentId: visitedOrder[visitedOrder.length - 1] || 1,
+          visitedOrder: visitedOrder.slice(),
+          generatedIds: nodes.map(n => n.id),
+          frontier: stack.slice(),
+          goalNodeId: null,
+          title: '탐색 제한 도달',
+          explain: '시각화 범위(최대 깊이/노드 수) 내에서 목표 상태를 찾지 못했습니다. 퍼즐을 목표 상태에서 2~4회만 섞어 다시 시도해 보세요.'
+        });
+      }
+
+      return { algorithm: 'dfs', nodes, steps, goalNodeId };
+    }
+
+    /**
+     * BFS 시뮬레이션 트레이스 생성
+     * - 교과서 예제일 경우 정확히 ①→②→③→④→⑤→⑥→⑦→⑧→⑨→⑩ (생성 11개, 방문 10개) 흐름을 따름
+     *   (교과서 그림처럼 ⑩번 목표 노드가 생성된 이후 ⑥~⑨의 자식 생성은 생략하고 설명 표시)
+     */
+    function buildBfsTrace(initialBoard, isTextbookMode) {
+      const nodes = [];
+      const steps = [];
+      const visitedKeys = new Set();
+
+      const root = { id: 1, state: initialBoard.slice(), key: stateKey(initialBoard), parentId: null, move: null, depth: 0, children: [] };
+      nodes.push(root);
+
+      const queue = [1];
+      const visitedOrder = [];
+      let goalNodeId = null;
+      let goalAlreadyGenerated = false;
+      const MAX_NODES = 24;
+
+      steps.push({
+        currentId: 1,
+        visitedOrder: [],
+        generatedIds: [1],
+        frontier: [1],
+        goalNodeId: null,
+        title: '탐색 준비 (초기 상태 ①)',
+        explain: '초기 상태 노드 ①에서 너비 우선 탐색(BFS)을 시작합니다. 같은 깊이의 형제 노드를 수평 방향으로 모두 방문한 뒤 다음 깊이로 내려갑니다.'
+      });
+
+      while (queue.length > 0) {
+        const currId = queue.shift(); // 큐의 맨 앞에서 꺼냄 (FIFO)
+        const curr = nodes[currId - 1];
+        visitedOrder.push(currId);
+        visitedKeys.add(curr.key);
+
+        if (isGoal(curr.state)) {
+          goalNodeId = currId;
+          steps.push({
+            currentId: currId,
+            visitedOrder: visitedOrder.slice(),
+            generatedIds: nodes.map(n => n.id),
+            frontier: queue.slice(),
+            goalNodeId,
+            title: `목표 상태 도달! (노드 ${numBadge(currId)})`,
+            explain: `방문한 노드 ${numBadge(currId)}이(가) 목표 상태와 일치합니다! 탐색을 종료합니다. 너비 우선 탐색은 최단 경로(깊이 ${curr.depth})를 보장합니다. (총 방문 ${visitedOrder.length}개, 생성 ${nodes.length}개)`
+          });
+          break;
+        }
+
+        // 교과서 모드에서 ⑤번 방문 시 ⑩(목표), ⑪이 이미 생성되었으므로 ⑥~⑨ 방문 시 자식 생성 생략 (교과서 p.36과 100% 일치)
+        if (isTextbookMode && goalAlreadyGenerated) {
+          steps.push({
+            currentId: currId,
+            visitedOrder: visitedOrder.slice(),
+            generatedIds: nodes.map(n => n.id),
+            frontier: queue.slice(),
+            goalNodeId: null,
+            title: `노드 ${numBadge(currId)} 방문 (목표 아님)`,
+            explain: `레벨 ${curr.depth}의 형제 노드 ${numBadge(currId)}을(를) 방문했지만 목표 상태가 아닙니다. (교과서 그림과 같이 이미 다음 레벨에 목표 노드가 대기 중이므로 ${numBadge(currId)}번의 자식 생성은 생략합니다.)`
+          });
+          continue;
+        }
+
+        const parentKey = curr.parentId ? nodes[curr.parentId - 1].key : null;
+        const { valid, skipped } = getNextMoves(curr.state, parentKey, visitedKeys);
+
+        const createdIds = [];
+        for (const item of valid) {
+          if (nodes.length >= MAX_NODES) break;
+          const newId = nodes.length + 1;
+          const child = {
+            id: newId,
+            state: item.state,
+            key: item.key,
+            parentId: currId,
+            move: item.move,
+            depth: curr.depth + 1,
+            children: []
+          };
+          nodes.push(child);
+          curr.children.push(newId);
+          createdIds.push(newId);
+          if (isGoal(item.state)) goalAlreadyGenerated = true;
+        }
+
+        // BFS: 생성된 자식들을 큐의 맨 뒤에 추가
+        queue.push(...createdIds);
+
+        const dupSkipped = skipped.filter(s => s.reason.includes('중복')).map(s => `'${s.move}'(${s.reason})`);
+        const createdText = createdIds.map(id => `${numBadge(id)}(${nodes[id - 1].move})`).join(', ');
+        let explain = `노드 ${numBadge(currId)}을(를) 방문했습니다. 목표 상태가 아니므로 자식 노드 ${createdText || '(없음)'}을(를) 생성해 큐(대기 목록)의 뒤에 추가합니다.`;
+        if (dupSkipped.length > 0) {
+          explain += ` ${dupSkipped.join(', ')} 작업은 제외되었습니다.`;
+        }
+        if (queue.length > 0) {
+          explain += ` 다음으로 큐의 맨 앞에 있는 ${numBadge(queue[0])}번 노드를 방문합니다.`;
+        }
+
+        steps.push({
+          currentId: currId,
+          visitedOrder: visitedOrder.slice(),
+          generatedIds: nodes.map(n => n.id),
+          frontier: queue.slice(),
+          goalNodeId: null,
+          title: `노드 ${numBadge(currId)} 방문 및 자식 생성`,
+          explain
+        });
+      }
+
+      if (!goalNodeId) {
+        steps.push({
+          currentId: visitedOrder[visitedOrder.length - 1] || 1,
+          visitedOrder: visitedOrder.slice(),
+          generatedIds: nodes.map(n => n.id),
+          frontier: queue.slice(),
+          goalNodeId: null,
+          title: '탐색 제한 도달',
+          explain: '시각화 범위(최대 노드 24개) 내에서 목표 상태를 찾지 못했습니다. 퍼즐을 2~4회 정도만 섞어 다시 시도해 보세요.'
+        });
+      }
+
+      return { algorithm: 'bfs', nodes, steps, goalNodeId };
+    }
+
+    // 해결 경로(루트 → 목표 노드) ID 집합 구하기
+    function getSolutionPathSet(nodes, goalNodeId) {
+      const set = new Set();
+      let curr = goalNodeId;
+      while (curr) {
+        set.add(curr);
+        curr = nodes[curr - 1].parentId;
+      }
+      return set;
+    }
+
+    // =========================================================================
+    // 3. 트리 레이아웃 계산 및 렌더링 (SVG 간선 + HTML 퍼즐 노드)
+    // =========================================================================
+    function renderTree(containerEl, trace, stepIdx, options = {}) {
+      const { compact = false, onNodeClick = null } = options;
+      const step = trace.steps[Math.min(stepIdx, trace.steps.length - 1)];
+      const visibleIds = new Set(step.generatedIds);
+      const visitedSet = new Set(step.visitedOrder);
+      const solutionPath = step.goalNodeId ? getSolutionPathSet(trace.nodes, step.goalNodeId) : new Set();
+
+      // 노드 크기 및 간격 설정
+      const NODE_W = compact ? 74 : 90;
+      const NODE_H = compact ? 74 : 90;
+      const GAP_X  = compact ? 22 : 30;
+      const GAP_Y  = compact ? 64 : 78;
+      const PAD_X  = 24;
+      const PAD_Y  = 34;
+
+      // 현재 단계에서 보이는 노드들만 대상으로 서브트리 너비 계산 (겹침 방지)
+      const subtreeWidth = {};
+      function calcWidth(id) {
+        const node = trace.nodes[id - 1];
+        const visChildren = node.children.filter(cid => visibleIds.has(cid));
+        if (visChildren.length === 0) {
+          subtreeWidth[id] = NODE_W;
+          return NODE_W;
+        }
+        let sum = 0;
+        visChildren.forEach((cid, idx) => {
+          sum += calcWidth(cid);
+          if (idx > 0) sum += GAP_X;
+        });
+        subtreeWidth[id] = Math.max(NODE_W, sum);
+        return subtreeWidth[id];
+      }
+      const totalW = calcWidth(1);
+
+      // 각 노드의 (x, y) 중심 좌표 배치
+      const pos = {};
+      let maxDepth = 0;
+      function assignPos(id, leftX, depth) {
+        maxDepth = Math.max(maxDepth, depth);
+        const w = subtreeWidth[id];
+        const cx = leftX + w / 2;
+        const y = PAD_Y + depth * (NODE_H + GAP_Y);
+        pos[id] = { cx, x: cx - NODE_W / 2, y };
+
+        const node = trace.nodes[id - 1];
+        const visChildren = node.children.filter(cid => visibleIds.has(cid));
+        let curX = leftX + (w - visChildren.reduce((acc, cid, i) => acc + subtreeWidth[cid] + (i > 0 ? GAP_X : 0), 0)) / 2;
+        for (const cid of visChildren) {
+          assignPos(cid, curX, depth + 1);
+          curX += subtreeWidth[cid] + GAP_X;
+        }
+      }
+      assignPos(1, PAD_X, 0);
+
+      const canvasW = totalW + PAD_X * 2;
+      const canvasH = PAD_Y * 2 + (maxDepth + 1) * NODE_H + maxDepth * GAP_Y + 12;
+
+      containerEl.style.width = `${canvasW}px`;
+      containerEl.style.height = `${canvasH}px`;
+      containerEl.innerHTML = '';
+
+      // 1) SVG 간선 및 방향 라벨 레이어
+      const svgNS = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(svgNS, 'svg');
+      svg.setAttribute('width', canvasW);
+      svg.setAttribute('height', canvasH);
+      svg.classList.add('absolute', 'inset-0', 'pointer-events-none');
+
+      // 화살표 마커 정의
+      const defs = document.createElementNS(svgNS, 'defs');
+      defs.innerHTML = `
+        <marker id="arrow-gray" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8"></path>
+        </marker>
+        <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"></path>
+        </marker>
+        <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981"></path>
+        </marker>
+      `;
+      svg.appendChild(defs);
+
+      for (const id of visibleIds) {
+        const node = trace.nodes[id - 1];
+        if (!node.parentId || !visibleIds.has(node.parentId)) continue;
+
+        const p = pos[node.parentId];
+        const c = pos[id];
+        const x1 = p.cx;
+        const y1 = p.y + NODE_H + 2;
+        const x2 = c.cx;
+        const y2 = c.y - 16; // 상단 번호 배지 공간 확보
+
+        const isSolEdge = solutionPath.has(id) && solutionPath.has(node.parentId);
+        const isVisEdge = visitedSet.has(id);
+
+        const line = document.createElementNS(svgNS, 'line');
+        line.setAttribute('x1', x1);
+        line.setAttribute('y1', y1);
+        line.setAttribute('x2', x2);
+        line.setAttribute('y2', y2);
+        line.setAttribute('stroke', isSolEdge ? '#10b981' : (isVisEdge ? '#8b5cf6' : '#94a3b8'));
+        line.setAttribute('stroke-width', isSolEdge ? '2.8' : (isVisEdge ? '2' : '1.5'));
+        line.setAttribute('marker-end', isSolEdge ? 'url(#arrow-green)' : (isVisEdge ? 'url(#arrow-purple)' : 'url(#arrow-gray)'));
+        svg.appendChild(line);
+
+        // 간선 중앙 이동 방향 라벨
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        const labelEl = document.createElement('div');
+        labelEl.textContent = node.move;
+        labelEl.style.left = `${mx}px`;
+        labelEl.style.top = `${my}px`;
+        labelEl.className = `absolute -translate-x-1/2 -translate-y-1/2 px-2 py-0.5 rounded-full text-[10px] font-bold border shadow-sm select-none ${
+          isSolEdge
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+            : isVisEdge
+              ? 'bg-brand-50 text-brand-700 border-brand-200'
+              : 'bg-white text-slate-600 border-slate-300'
+        }`;
+        containerEl.appendChild(labelEl);
+      }
+      containerEl.appendChild(svg);
+
+      // 2) HTML 3x3 퍼즐 노드 카드 레이어
+      for (const id of visibleIds) {
+        const node = trace.nodes[id - 1];
+        const p = pos[id];
+
+        const isCurrent = (step.currentId === id);
+        const isGoalNode = (step.goalNodeId === id);
+        const isVisited = visitedSet.has(id);
+        const isSol = solutionPath.has(id);
+
+        const wrapper = document.createElement('div');
+        wrapper.style.left = `${p.x}px`;
+        wrapper.style.top = `${p.y}px`;
+        wrapper.style.width = `${NODE_W}px`;
+        wrapper.className = 'absolute flex flex-col items-center cursor-pointer group';
+        if (onNodeClick) {
+          wrapper.addEventListener('click', () => onNodeClick(node));
+        }
+
+        // 상단 원형 번호 배지
+        const badge = document.createElement('div');
+        badge.textContent = numBadge(id);
+        badge.className = `absolute -top-6 text-sm font-bold leading-none transition-transform group-hover:scale-110 ${
+          isGoalNode ? 'text-emerald-600' : isCurrent ? 'text-brand-700 scale-110' : isVisited ? 'text-brand-500' : 'text-slate-400'
+        }`;
+        wrapper.appendChild(badge);
+
+        // 3x3 미니 퍼즐 카드
+        const card = document.createElement('div');
+        card.style.width = `${NODE_W}px`;
+        card.style.height = `${NODE_H}px`;
+
+        let borderClass = 'border-dashed border-slate-300 bg-white';
+        if (isGoalNode) {
+          borderClass = 'border-2 border-emerald-500 bg-emerald-50 node-goal';
+        } else if (isCurrent) {
+          borderClass = 'border-2 border-brand-600 bg-brand-50 node-current';
+        } else if (isSol) {
+          borderClass = 'border-2 border-emerald-400 bg-emerald-50/50';
+        } else if (isVisited) {
+          borderClass = 'border-2 border-brand-300 bg-brand-50/40';
+        }
+
+        card.className = `grid grid-cols-3 gap-0.5 p-1 rounded-xl border shadow-sm transition-all group-hover:shadow-md ${borderClass}`;
+
+        node.state.forEach((val, idx) => {
+          const cell = document.createElement('div');
+          const matchGoal = (val !== 0 && val === GOAL_STATE[idx]);
+          cell.textContent = val === 0 ? '' : val;
+          cell.className = `flex items-center justify-center rounded-[4px] font-bold select-none ${
+            compact ? 'text-[11px]' : 'text-xs'
+          } ${
+            val === 0
+              ? 'bg-slate-100/80'
+              : matchGoal
+                ? 'bg-emerald-100/80 text-emerald-900 border border-emerald-200/70'
+                : 'bg-white text-slate-800 border border-slate-200/80'
+          }`;
+          card.appendChild(cell);
+        });
+
+        wrapper.appendChild(card);
+
+        // 목표 도달 배지
+        if (isGoalNode) {
+          const goalTag = document.createElement('div');
+          goalTag.textContent = '목표!';
+          goalTag.className = 'mt-1 px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-bold shadow-sm';
+          wrapper.appendChild(goalTag);
+        }
+
+        containerEl.appendChild(wrapper);
+      }
+    }
+
+    // =========================================================================
+    // 4. 앱 상태 관리 및 UI 업데이트
+    // =========================================================================
+    let currentInitial = TEXTBOOK_INITIAL.slice();
+    let isTextbookMode = true;
+    let activeTab = 'dfs'; // 'dfs' | 'bfs' | 'compare'
+
+    let dfsTrace = buildDfsTrace(currentInitial);
+    let bfsTrace = buildBfsTrace(currentInitial, true);
+
+    let singleStep = 0;
+    let compareStep = 0;
+    let zoomLevel = 1.0;
+
+    let playTimer = null;
+    let playSpeed = 1200; // ms
+
+    // DOM 요소 참조
+    const els = {
+      singleView: document.getElementById('singleView'),
+      compareView: document.getElementById('compareView'),
+      modeBadge: document.getElementById('modeBadge'),
+      btnResetTextbook: document.getElementById('btnResetTextbook'),
+      currentBoard: document.getElementById('currentBoard'),
+      goalBoard: document.getElementById('goalBoard'),
+      boardTitle: document.getElementById('boardTitle'),
+      inspectBadge: document.getElementById('inspectBadge'),
+      stepCounter: document.getElementById('stepCounter'),
+      statStepText: document.getElementById('statStepText'),
+      progressBar: document.getElementById('progressBar'),
+      btnFirst: document.getElementById('btnFirst'),
+      btnPrev: document.getElementById('btnPrev'),
+      btnPlay: document.getElementById('btnPlay'),
+      btnNext: document.getElementById('btnNext'),
+      playText: document.getElementById('playText'),
+      playIcon: document.getElementById('playIcon'),
+      speedSlider: document.getElementById('speedSlider'),
+      speedLabel: document.getElementById('speedLabel'),
+      statVisitedCount: document.getElementById('statVisitedCount'),
+      statGeneratedCount: document.getElementById('statGeneratedCount'),
+      statDepth: document.getElementById('statDepth'),
+      statPathLen: document.getElementById('statPathLen'),
+      visitedTrail: document.getElementById('visitedTrail'),
+      treeTitle: document.getElementById('treeTitle'),
+      treeCanvas: document.getElementById('treeCanvas'),
+      zoomLabel: document.getElementById('zoomLabel'),
+      // 비교 모드
+      cmpDfsCanvas: document.getElementById('cmpDfsCanvas'),
+      cmpBfsCanvas: document.getElementById('cmpBfsCanvas'),
+      cmpDfsStats: document.getElementById('cmpDfsStats'),
+      cmpBfsStats: document.getElementById('cmpBfsStats'),
+      cmpDfsStatus: document.getElementById('cmpDfsStatus'),
+      cmpBfsStatus: document.getElementById('cmpBfsStatus'),
+    };
+
+    // 큰 3x3 퍼즐 보드 렌더링
+    function renderBoard(container, stateArr, isMini = false) {
+      container.innerHTML = '';
+      stateArr.forEach((val, idx) => {
+        const tile = document.createElement('div');
+        const isCorrect = (val !== 0 && val === GOAL_STATE[idx]);
+        tile.textContent = val === 0 ? '' : val;
+        if (isMini) {
+          tile.className = `flex items-center justify-center rounded-md font-bold text-xs sm:text-sm select-none ${
+            val === 0 ? 'bg-emerald-100/50' : 'bg-white text-emerald-900 border border-emerald-200 shadow-sm'
+          }`;
+        } else {
+          tile.className = `puzzle-tile flex items-center justify-center rounded-lg font-bold text-lg sm:text-xl select-none ${
+            val === 0
+              ? 'bg-brand-100/50 border border-dashed border-brand-200'
+              : isCorrect
+                ? 'bg-emerald-50 text-emerald-800 border-2 border-emerald-400 shadow-sm'
+                : 'bg-white text-slate-800 border border-slate-200 shadow-sm'
+          }`;
+        }
+        container.appendChild(tile);
+      });
+    }
+
+    function getActiveTrace() {
+      return activeTab === 'dfs' ? dfsTrace : bfsTrace;
+    }
+
+    // 단일 모드 화면 갱신
+    function updateSingleUI(inspectedNode = null) {
+      const trace = getActiveTrace();
+      const step = trace.steps[singleStep];
+      const targetNode = inspectedNode || trace.nodes[step.currentId - 1];
+
+      // 보드 업데이트
+      renderBoard(els.currentBoard, targetNode.state, false);
+      els.boardTitle.textContent = inspectedNode
+        ? `선택한 노드 ${numBadge(targetNode.id)} 상태`
+        : `현재 탐색 상태 (노드 ${numBadge(targetNode.id)})`;
+      els.inspectBadge.classList.toggle('hidden', !inspectedNode);
+
+      // 단계 및 프로그레스 바
+      const total = trace.steps.length;
+      const stepText = `단계 ${singleStep + 1} / ${total}`;
+      els.stepCounter.textContent = stepText;
+      els.statStepText.textContent = stepText;
+      els.progressBar.style.width = `${((singleStep + 1) / total) * 100}%`;
+
+      // 통계
+      els.statVisitedCount.textContent = `${step.visitedOrder.length}개`;
+      els.statGeneratedCount.textContent = `${step.generatedIds.length}개`;
+      els.statDepth.textContent = `${targetNode.depth}`;
+      els.statPathLen.textContent = step.goalNodeId
+        ? `${trace.nodes[step.goalNodeId - 1].depth}회`
+        : '-';
+
+      // 방문 순서
+      els.visitedTrail.innerHTML = step.visitedOrder.length === 0
+        ? '<span class="text-slate-400 font-normal">아직 방문 전</span>'
+        : step.visitedOrder.map(id => `<span class="px-1.5 py-0.5 rounded bg-brand-100 text-brand-800">${numBadge(id)}</span>`).join('<span class="text-slate-400">→</span>');
+
+      // 트리 제목
+      els.treeTitle.textContent = activeTab === 'dfs'
+        ? '상태 공간 트리 (깊이 우선 탐색 · DFS)'
+        : '상태 공간 트리 (너비 우선 탐색 · BFS)';
+
+      // 트리 렌더링
+      renderTree(els.treeCanvas, trace, singleStep, {
+        compact: false,
+        onNodeClick: (node) => updateSingleUI(node)
+      });
+      els.treeCanvas.style.transform = `scale(${zoomLevel})`;
+    }
+
+    // 비교 모드 화면 갱신
+    function updateCompareUI() {
+      const maxSteps = Math.max(dfsTrace.steps.length, bfsTrace.steps.length);
+      els.stepCounter.textContent = `단계 ${compareStep + 1} / ${maxSteps}`;
+
+      const dfsIdx = Math.min(compareStep, dfsTrace.steps.length - 1);
+      const bfsIdx = Math.min(compareStep, bfsTrace.steps.length - 1);
+      const dStep = dfsTrace.steps[dfsIdx];
+      const bStep = bfsTrace.steps[bfsIdx];
+
+      els.cmpDfsStats.textContent = `방문 ${dStep.visitedOrder.length}개 / 생성 ${dStep.generatedIds.length}개`;
+      els.cmpDfsStatus.textContent = dStep.goalNodeId ? '목표 도달 완료!' : '탐색 진행 중';
+      els.cmpDfsStatus.className = `text-[11px] font-semibold ${dStep.goalNodeId ? 'text-emerald-600' : 'text-slate-500'}`;
+
+      els.cmpBfsStats.textContent = `방문 ${bStep.visitedOrder.length}개 / 생성 ${bStep.generatedIds.length}개`;
+      els.cmpBfsStatus.textContent = bStep.goalNodeId ? '목표 도달 완료!' : '탐색 진행 중';
+      els.cmpBfsStatus.className = `text-[11px] font-semibold ${bStep.goalNodeId ? 'text-emerald-600' : 'text-slate-500'}`;
+
+      renderTree(els.cmpDfsCanvas, dfsTrace, dfsIdx, { compact: true });
+      renderTree(els.cmpBfsCanvas, bfsTrace, bfsIdx, { compact: true });
+    }
+
+    // 재생 제어 헬퍼 (단일/비교 모드 통합)
+    function stopAllPlayback() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+        els.playText.textContent = '자동 재생';
+        els.playIcon.innerHTML = '<path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd"/>';
+      }
+    }
+
+    function togglePlay() {
+      if (playTimer) {
+        stopAllPlayback();
+        return;
+      }
+
+      if (activeTab === 'compare') {
+        const maxSteps = Math.max(dfsTrace.steps.length, bfsTrace.steps.length);
+        if (compareStep >= maxSteps - 1) compareStep = 0;
+      } else {
+        const trace = getActiveTrace();
+        if (singleStep >= trace.steps.length - 1) singleStep = 0;
+      }
+
+      els.playText.textContent = '일시정지';
+      els.playIcon.innerHTML = '<path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" clip-rule="evenodd"/>';
+
+      playTimer = setInterval(() => {
+        if (activeTab === 'compare') {
+          const maxSteps = Math.max(dfsTrace.steps.length, bfsTrace.steps.length);
+          if (compareStep < maxSteps - 1) {
+            compareStep++;
+            updateCompareUI();
+          } else {
+            stopAllPlayback();
+          }
+        } else {
+          const trace = getActiveTrace();
+          if (singleStep < trace.steps.length - 1) {
+            singleStep++;
+            updateSingleUI();
+          } else {
+            stopAllPlayback();
+          }
+        }
+      }, playSpeed);
+    }
+
+    // =========================================================================
+    // 5. 이벤트 리스너 연결
+    // =========================================================================
+
+    // 탭 전환
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stopAllPlayback();
+        activeTab = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          const isAct = (b.dataset.tab === activeTab);
+          b.classList.toggle('border-brand-600', isAct);
+          b.classList.toggle('text-brand-700', isAct);
+          b.classList.toggle('border-transparent', !isAct);
+          b.classList.toggle('text-slate-500', !isAct);
+        });
+
+        if (activeTab === 'compare') {
+          els.singleView.classList.add('hidden');
+          els.compareView.classList.remove('hidden');
+          compareStep = 0;
+          updateCompareUI();
+        } else {
+          els.compareView.classList.add('hidden');
+          els.singleView.classList.remove('hidden');
+          singleStep = 0;
+          updateSingleUI();
+        }
+      });
+    });
+
+    // 통합 재생 컨트롤
+    els.btnFirst.addEventListener('click', () => {
+      stopAllPlayback();
+      if (activeTab === 'compare') { compareStep = 0; updateCompareUI(); }
+      else { singleStep = 0; updateSingleUI(); }
+    });
+    els.btnPrev.addEventListener('click', () => {
+      stopAllPlayback();
+      if (activeTab === 'compare') {
+        if (compareStep > 0) compareStep--;
+        updateCompareUI();
+      } else {
+        if (singleStep > 0) singleStep--;
+        updateSingleUI();
+      }
+    });
+    els.btnNext.addEventListener('click', () => {
+      stopAllPlayback();
+      if (activeTab === 'compare') {
+        const max = Math.max(dfsTrace.steps.length, bfsTrace.steps.length) - 1;
+        if (compareStep < max) compareStep++;
+        updateCompareUI();
+      } else {
+        const max = getActiveTrace().steps.length - 1;
+        if (singleStep < max) singleStep++;
+        updateSingleUI();
+      }
+    });
+    els.btnPlay.addEventListener('click', togglePlay);
+
+    // 속도 슬라이더
+    els.speedSlider.addEventListener('input', (e) => {
+      playSpeed = Number(e.target.value);
+      const mult = (1200 / playSpeed).toFixed(1);
+      els.speedLabel.textContent = `${mult}x`;
+      if (playTimer) { stopAllPlayback(); togglePlay(); }
+    });
+
+    // 줌 컨트롤
+    document.getElementById('btnZoomIn').addEventListener('click', () => {
+      zoomLevel = Math.min(1.4, +(zoomLevel + 0.1).toFixed(1));
+      els.zoomLabel.textContent = `${Math.round(zoomLevel * 100)}%`;
+      els.treeCanvas.style.transform = `scale(${zoomLevel})`;
+    });
+    document.getElementById('btnZoomOut').addEventListener('click', () => {
+      zoomLevel = Math.max(0.6, +(zoomLevel - 0.1).toFixed(1));
+      els.zoomLabel.textContent = `${Math.round(zoomLevel * 100)}%`;
+      els.treeCanvas.style.transform = `scale(${zoomLevel})`;
+    });
+
+    // =========================================================================
+    // 6. 직접 퍼즐 섞기 모달 로직
+    // =========================================================================
+    const customModal = document.getElementById('customModal');
+    const customBoardEl = document.getElementById('customBoard');
+    const customMsgEl = document.getElementById('customMsg');
+    let draftBoard = currentInitial.slice();
+
+    function renderCustomBoard() {
+      customBoardEl.innerHTML = '';
+      const zeroIdx = draftBoard.indexOf(0);
+      const zr = Math.floor(zeroIdx / 3), zc = zeroIdx % 3;
+
+      draftBoard.forEach((val, idx) => {
+        const r = Math.floor(idx / 3), c = idx % 3;
+        const isAdj = (Math.abs(r - zr) + Math.abs(c - zc) === 1);
+        const btn = document.createElement('button');
+        btn.textContent = val === 0 ? '' : val;
+        btn.className = `rounded-xl font-bold text-xl flex items-center justify-center transition ${
+          val === 0
+            ? 'bg-brand-100/50 border border-dashed border-brand-300 cursor-default'
+            : isAdj
+              ? 'bg-white text-brand-800 border-2 border-brand-400 shadow-sm hover:bg-brand-50 cursor-pointer'
+              : 'bg-white text-slate-700 border border-slate-200 cursor-not-allowed opacity-85'
+        }`;
+        if (isAdj) {
+          btn.addEventListener('click', () => {
+            draftBoard[zeroIdx] = val;
+            draftBoard[idx] = 0;
+            customMsgEl.textContent = isGoal(draftBoard) ? '현재 목표 상태와 같습니다. 한 번 이상 섞어주세요!' : '좋아요! 이 상태로 탐색을 시작할 수 있습니다.';
+            renderCustomBoard();
+          });
+        }
+        customBoardEl.appendChild(btn);
+      });
+    }
+
+    document.getElementById('btnOpenCustom').addEventListener('click', () => {
+      stopAllPlayback();
+      draftBoard = currentInitial.slice();
+      customMsgEl.textContent = '빈칸과 인접한 타일을 클릭해 이동시켜 보세요.';
+      renderCustomBoard();
+      customModal.classList.remove('hidden');
+    });
+
+    function closeCustomModal() {
+      customModal.classList.add('hidden');
+    }
+    document.getElementById('btnCloseModal').addEventListener('click', closeCustomModal);
+    document.getElementById('btnCancelModal').addEventListener('click', closeCustomModal);
+
+    // 목표 상태에서 3회 랜덤 섞기 (중복/되돌아가기 방지)
+    document.getElementById('btnShuffle3').addEventListener('click', () => {
+      draftBoard = GOAL_STATE.slice();
+      let prevZero = -1;
+      for (let step = 0; step < 3; step++) {
+        const z = draftBoard.indexOf(0);
+        const r = Math.floor(z / 3), c = z % 3;
+        const neighbors = [];
+        for (const m of MOVES) {
+          const nr = r + m.dr, nc = c + m.dc;
+          if (nr >= 0 && nr <= 2 && nc >= 0 && nc <= 2) {
+            const ni = nr * 3 + nc;
+            if (ni !== prevZero) neighbors.push(ni);
+          }
+        }
+        const pick = neighbors[Math.floor(Math.random() * neighbors.length)];
+        draftBoard[z] = draftBoard[pick];
+        draftBoard[pick] = 0;
+        prevZero = z;
+      }
+      customMsgEl.textContent = '목표 상태에서 3회 섞었습니다!';
+      renderCustomBoard();
+    });
+
+    document.getElementById('btnSetTextbookInModal').addEventListener('click', () => {
+      draftBoard = TEXTBOOK_INITIAL.slice();
+      customMsgEl.textContent = '교과서 초기 상태로 설정되었습니다.';
+      renderCustomBoard();
+    });
+
+    function applyInitialState(newBoard) {
+      stopAllPlayback();
+      currentInitial = newBoard.slice();
+      isTextbookMode = (stateKey(currentInitial) === stateKey(TEXTBOOK_INITIAL));
+
+      dfsTrace = buildDfsTrace(currentInitial);
+      bfsTrace = buildBfsTrace(currentInitial, isTextbookMode);
+      singleStep = 0;
+      compareStep = 0;
+
+      els.modeBadge.textContent = isTextbookMode ? '22개정 교과서 예제' : '직접 섞기 실험 모드';
+      els.modeBadge.className = isTextbookMode
+        ? 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-brand-100 text-brand-700'
+        : 'text-xs font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800';
+      els.btnResetTextbook.classList.toggle('hidden', isTextbookMode);
+
+      if (activeTab === 'compare') updateCompareUI();
+      else updateSingleUI();
+    }
+
+    document.getElementById('btnApplyCustom').addEventListener('click', () => {
+      applyInitialState(draftBoard);
+      closeCustomModal();
+    });
+
+    els.btnResetTextbook.addEventListener('click', () => {
+      applyInitialState(TEXTBOOK_INITIAL);
+    });
+
+    // =========================================================================
+    // 7. 초기 렌더링
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      renderBoard(els.goalBoard, GOAL_STATE, true);
+      updateSingleUI();
+    });
+  </script>
+</body>
+</html>
