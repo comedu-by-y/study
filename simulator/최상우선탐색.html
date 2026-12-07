@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>합성곱(CNN) 인터랙티브 시뮬레이터</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      background-color: #f8fafc;
+      color: #1e293b;
+      user-select: none;
+    }
+    .grid-cell {
+      transition: all 0.15s ease;
+    }
+    .kernel-overlay {
+      box-shadow: 0 0 0 3px #4f46e5, 0 4px 12px rgba(79, 70, 229, 0.25);
+      z-index: 10;
+    }
+    .active-out-cell {
+      box-shadow: 0 0 0 3px #e11d48, 0 4px 12px rgba(225, 29, 72, 0.25);
+      z-index: 10;
+    }
+  </style>
+</head>
+<body class="min-h-screen p-4 md:p-6">
+  <div class="max-w-6xl mx-auto space-y-6">
+    <!-- 헤더 -->
+    <header class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold mb-2">
+          <span>CNN Interactive Lab</span>
+        </div>
+        <h1 class="text-2xl font-bold text-slate-900">합성곱 연산 & 특성맵 복원 인터랙티브 시뮬레이터</h1>
+        <p class="text-sm text-slate-500 mt-1">교재 4×4 합성곱 단계별 연산, 6×6 직접 그리기 실험, 가로·세로 특성맵 결합 복원 및 CNN 이미지 인식 파이프라인</p>
+      </div>
+      <!-- 메인 탭 버튼 -->
+      <div class="flex flex-wrap gap-2 bg-slate-100 p-1.5 rounded-xl">
+        <button id="tabBtn1" onclick="switchTab('tab1')" class="px-3.5 py-2 rounded-lg text-sm font-semibold transition bg-white text-indigo-600 shadow-sm">
+          1. 교재 4×4 단계별 연산
+        </button>
+        <button id="tabBtn2" onclick="switchTab('tab2')" class="px-3.5 py-2 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+          2. 6×6 직접 그리기 & 복원 실험실
+        </button>
+        <button id="tabBtn3" onclick="switchTab('tab3')" class="px-3.5 py-2 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900">
+          3. CNN 이미지 인식 파이프라인
+        </button>
+      </div>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- TAB 1: 교재 4x4 단계별 합성곱 연산 시뮬레이터 -->
+    <!-- ========================================== -->
+    <section id="tab1" class="space-y-6">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-800">교재 예제: 4×4 입력 데이터 (패딩 1) ⊛ 3×3 필터 → 4×4 특성맵</h2>
+            <p class="text-xs text-slate-500 mt-0.5">출력 특성맵의 칸을 직접 클릭하거나 재생 버튼을 눌러 각 위치의 수식을 확인하세요.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs font-semibold text-slate-400 mr-1">프리셋 변경:</span>
+            <button onclick="loadTab1Preset('textbook')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 transition">교재 원본 데이터</button>
+            <button onclick="loadTab1Preset('horiz')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">가로선 탐지 실험</button>
+            <button onclick="loadTab1Preset('vert')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">세로선 탐지 실험</button>
+            <button onclick="loadTab1Preset('diag')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition">대각선 패턴 실험</button>
+          </div>
+        </div>
+
+        <!-- 컨트롤 바 -->
+        <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+          <div class="flex items-center gap-2">
+            <button id="t1PlayBtn" onclick="toggleTab1Play()" class="px-4 py-2 rounded-lg text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition flex items-center gap-1.5">
+              <span>▶ 자동 재생</span>
+            </button>
+            <button onclick="stepTab1(-1)" class="px-3 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition">◀ 이전</button>
+            <button onclick="stepTab1(1)" class="px-3 py-2 rounded-lg text-sm font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition">다음 ▶</button>
+            <button onclick="setTab1Step(0)" class="px-3 py-2 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800">처음으로</button>
+          </div>
+          <div class="flex items-center gap-3">
+            <span id="t1StepBadge" class="px-3 py-1 rounded-full bg-indigo-100 text-indigo-800 text-xs font-bold">Step 1 / 16 (1행 1열)</span>
+          </div>
+        </div>
+
+        <!-- 3단 그리드 영역: 입력(6x6) * 필터(3x3) = 출력(4x4) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center pt-2">
+          <!-- 입력 데이터 (패딩 포함 6x6) -->
+          <div class="lg:col-span-5 flex flex-col items-center">
+            <div class="text-sm font-bold text-slate-700 mb-2 flex items-center gap-2">
+              <span>입력 데이터 (4×4 원본 + 테두리 패딩: 1)</span>
+            </div>
+            <div id="t1InputGrid" class="grid grid-cols-6 gap-1.5 p-3 bg-slate-100 rounded-xl border border-slate-200"></div>
+            <p class="text-xs text-slate-400 mt-2">점선 테두리 칸은 패딩(0) 영역이며, 안쪽 4×4 칸은 클릭하여 값을 바꿀 수 있습니다.</p>
+          </div>
+
+          <!-- 연산 기호 & 3x3 필터 -->
+          <div class="lg:col-span-3 flex flex-col items-center">
+            <div class="text-sm font-bold text-slate-700 mb-2">필터 / 커널 (3×3)</div>
+            <div class="flex items-center gap-3">
+              <span class="text-2xl font-bold text-indigo-600">⊛</span>
+              <div id="t1KernelGrid" class="grid grid-cols-3 gap-1.5 p-3 bg-indigo-50/70 rounded-xl border border-indigo-200"></div>
+              <span class="text-2xl font-bold text-slate-400">→</span>
+            </div>
+            <p class="text-xs text-slate-400 mt-2">필터 칸을 클릭하면 가중치가 변경됩니다.</p>
+          </div>
+
+          <!-- 출력 특성맵 (4x4) -->
+          <div class="lg:col-span-4 flex flex-col items-center">
+            <div class="text-sm font-bold text-slate-700 mb-2">출력 데이터 / 특성맵 (4×4)</div>
+            <div id="t1OutputGrid" class="grid grid-cols-4 gap-2 p-3 bg-rose-50/40 rounded-xl border border-rose-200/80"></div>
+            <p class="text-xs text-slate-400 mt-2">원하는 출력 칸을 클릭하면 해당 단계로 이동합니다.</p>
+          </div>
+        </div>
+
+        <!-- 실시간 상세 수식 패널 -->
+        <div class="bg-slate-900 text-slate-100 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <span id="t1FormulaTitle" class="text-xs font-bold text-indigo-400 uppercase tracking-wider">현재 위치 연산 상세 풀이</span>
+            <span id="t1FormulaSum" class="text-sm font-bold text-amber-400">최종 합계: 7</span>
+          </div>
+          <div id="t1FormulaBody" class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs font-mono"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 2: 6x6 직접 그리기 & 복원 실험실 -->
+    <!-- ========================================== -->
+    <section id="tab2" class="space-y-6 hidden">
+      <!-- 실험 A: 6x6 그리기 및 칸별 합성곱 연산 -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <span class="inline-block px-2 py-0.5 rounded bg-indigo-100 text-indigo-700 text-xs font-bold mb-1">실험 A · 칸별 합성곱 연산</span>
+            <h2 class="text-lg font-bold text-slate-800">6×6 흑백 도화지 직접 그리기 (검정 = 1, 하양 = 0)</h2>
+            <p class="text-xs text-slate-500 mt-0.5">6×6 칸을 클릭/드래그하여 그림을 그리고, 다양한 필터로 칸마다 합성곱이 계산되는 모습을 확인하세요.</p>
+          </div>
+          <!-- 도화지 프리셋 버튼 -->
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-semibold text-slate-400 mr-1">밑그림 프리셋:</span>
+            <button onclick="loadDrawPreset('box_outline')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-700 hover:bg-indigo-100">□ 네모 테두리</button>
+            <button onclick="loadDrawPreset('box_filled')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-800 hover:bg-amber-100">■ 꽉 찬 네모</button>
+            <button onclick="loadDrawPreset('cross')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">＋ 십자 모양</button>
+            <button onclick="loadDrawPreset('vline')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">│ 세로선</button>
+            <button onclick="loadDrawPreset('hline')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">─ 가로선</button>
+            <button onclick="loadDrawPreset('diag')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">＼ 대각선</button>
+            <button onclick="loadDrawPreset('corner')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200">ㄱ 모서리</button>
+            <button onclick="loadDrawPreset('clear')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-600 hover:bg-rose-100">모두 지우기</button>
+          </div>
+        </div>
+
+        <!-- 필터 선택 및 패딩/재생 컨트롤 -->
+        <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="text-xs font-bold text-slate-600 mr-1">필터 선택:</span>
+            <button id="filterBtn_horiz" onclick="selectDrawFilter('horiz')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white">가로선 탐지</button>
+            <button id="filterBtn_vert" onclick="selectDrawFilter('vert')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700">세로선 탐지</button>
+            <button id="filterBtn_diag1" onclick="selectDrawFilter('diag1')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700">대각선(＼) 탐지</button>
+            <button id="filterBtn_diag2" onclick="selectDrawFilter('diag2')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700">대각선(／) 탐지</button>
+            <button id="filterBtn_textbook" onclick="selectDrawFilter('textbook')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700">교재 연산 필터</button>
+            <button id="filterBtn_cross" onclick="selectDrawFilter('cross')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700">십자 중심 필터</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="padToggleBtn" onclick="toggleDrawPadding()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white">
+              패딩 1 적용 중 (6×6 출력)
+            </button>
+            <button id="t2PlayBtn" onclick="toggleTab2Play()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white">▶ 단계 재생</button>
+            <button onclick="stepTab2(-1)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300">◀</button>
+            <button onclick="stepTab2(1)" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300">▶</button>
+          </div>
+        </div>
+
+        <!-- 6x6 도화지 + 3x3 필터 + 출력 특성맵 -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <!-- 6x6 도화지 -->
+          <div class="lg:col-span-5 flex flex-col items-center">
+            <div class="text-sm font-bold text-slate-700 mb-2">
+              6×6 원본 도화지 <span class="text-xs font-normal text-slate-500">(클릭: 검정=1 / 하양=0)</span>
+            </div>
+            <div id="t2CanvasGrid" class="grid gap-1 p-3 bg-slate-100 rounded-xl border border-slate-200"></div>
+          </div>
+
+          <!-- 선택된 3x3 필터 -->
+          <div class="lg:col-span-3 flex flex-col items-center">
+            <div id="t2FilterLabel" class="text-sm font-bold text-slate-700 mb-2">가로선 탐지 필터 (3×3)</div>
+            <div id="t2KernelGrid" class="grid grid-cols-3 gap-1.5 p-3 bg-indigo-50/70 rounded-xl border border-indigo-200"></div>
+            <p class="text-xs text-slate-400 mt-2 text-center">필터 숫자 클릭 시 값을 수정할 수 있습니다.</p>
+          </div>
+
+          <!-- 계산된 특성맵 -->
+          <div class="lg:col-span-4 flex flex-col items-center">
+            <div id="t2OutTitle" class="text-sm font-bold text-slate-700 mb-2">추출된 특성맵 (6×6)</div>
+            <div id="t2OutputGrid" class="grid gap-1.5 p-3 bg-rose-50/40 rounded-xl border border-rose-200/80"></div>
+            <p class="text-xs text-slate-400 mt-2">특성맵 칸을 클릭하면 해당 위치의 연산식을 봅니다.</p>
+          </div>
+        </div>
+
+        <!-- 선택 칸의 합성곱 수식 -->
+        <div class="bg-slate-900 text-slate-100 rounded-xl p-4 space-y-2">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <span id="t2FormulaTitle" class="text-xs font-bold text-indigo-400">선택 위치 연산 상세</span>
+            <span id="t2FormulaSum" class="text-sm font-bold text-amber-400">합계: 0</span>
+          </div>
+          <div id="t2FormulaBody" class="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs font-mono"></div>
+        </div>
+      </div>
+
+      <!-- 실험 B: 가로선 + 세로선 특성맵 결합 및 원본 복원 확인 모드 -->
+      <div class="bg-white rounded-2xl shadow-sm border-2 border-indigo-200 p-5 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <span class="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-xs font-bold mb-1">실험 B · 가로선 + 세로선 특성맵 결합 복원 모드</span>
+            <h2 class="text-lg font-bold text-slate-800">가로선 특성맵과 세로선 특성맵을 합치면 원래 그림을 복원할 수 있을까?</h2>
+            <p class="text-xs text-slate-500 mt-0.5">위 6×6 도화지에 그린 그림에서 가로선과 세로선 특성맵을 각각 뽑아 합친 뒤, 원본 모양과 1:1 비교합니다.</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button onclick="loadDrawPreset('box_outline')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 transition">
+              100% 복원 예시 (□ 네모 테두리)
+            </button>
+            <button onclick="loadDrawPreset('cross')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">
+              100% 복원 예시 (＋ 십자 모양)
+            </button>
+            <button onclick="loadDrawPreset('box_filled')" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-white hover:bg-amber-600 transition">
+              내부 손실 예시 (■ 꽉 찬 네모)
+            </button>
+          </div>
+        </div>
+
+        <!-- 임계값 슬라이더 & 일치율 배지 -->
+        <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div class="flex items-center gap-3">
+            <label class="text-xs font-bold text-slate-700">복원 판정 기준값 (Threshold):</label>
+            <input id="reconThreshold" type="range" min="1" max="5" step="1" value="3" oninput="updateTab2UI()" class="w-36 accent-indigo-600" />
+            <span id="reconThresholdVal" class="px-2.5 py-1 rounded bg-white border border-slate-200 text-xs font-bold text-indigo-700">합산 점수 ≥ 3점일 때 검정(1) 복원</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span id="reconAccuracyBadge" class="px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold">원본 일치율: 100%</span>
+          </div>
+        </div>
+
+        <!-- 4단계 파이프라인 그리드 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+          <!-- 1. 가로선 특성맵 -->
+          <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex flex-col items-center">
+            <div class="text-xs font-bold text-slate-700 mb-1">① 가로선 탐지 특성맵 (6×6)</div>
+            <p class="text-[11px] text-slate-400 mb-2">가로줄(─) 성분만 양수로 반응</p>
+            <div id="reconHorizGrid" class="grid grid-cols-6 gap-1"></div>
+          </div>
+
+          <!-- 2. 세로선 특성맵 -->
+          <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 flex flex-col items-center">
+            <div class="text-xs font-bold text-slate-700 mb-1">② 세로선 탐지 특성맵 (6×6)</div>
+            <p class="text-[11px] text-slate-400 mb-2">세로줄(│) 성분만 양수로 반응</p>
+            <div id="reconVertGrid" class="grid grid-cols-6 gap-1"></div>
+          </div>
+
+          <!-- 3. 합쳐진 특성맵 -->
+          <div class="bg-indigo-50/50 p-3.5 rounded-xl border border-indigo-200 flex flex-col items-center">
+            <div class="text-xs font-bold text-indigo-900 mb-1">③ 합쳐진 윤곽 지도 (①+②)</div>
+            <p class="text-[11px] text-indigo-500 mb-2">양수 특징 점수의 합산</p>
+            <div id="reconCombinedGrid" class="grid grid-cols-6 gap-1"></div>
+          </div>
+
+          <!-- 4. 복원된 데이터 vs 원본 비교 -->
+          <div class="bg-emerald-50/50 p-3.5 rounded-xl border border-emerald-200 flex flex-col items-center">
+            <div class="text-xs font-bold text-emerald-900 mb-1">④ 복원된 그림 vs 원본 비교</div>
+            <p class="text-[11px] text-emerald-600 mb-2">검정=복원 성공 / 주황=내부 손실</p>
+            <div id="reconFinalGrid" class="grid grid-cols-6 gap-1"></div>
+          </div>
+        </div>
+
+        <!-- 복원 결과 해설 박스 -->
+        <div id="reconExplanation" class="p-4 rounded-xl bg-indigo-50 border border-indigo-100 text-xs text-slate-700 leading-relaxed"></div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- TAB 3: CNN 계층적 이미지 인식 파이프라인 -->
+    <!-- ========================================== -->
+    <section id="tab3" class="space-y-6 hidden">
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <h2 class="text-lg font-bold text-slate-800">특성맵들이 층(Layer)을 거치며 이미지를 인식하는 과정</h2>
+            <p class="text-xs text-slate-500 mt-0.5">초기 층의 단순한 선(Edge) 특성맵이 중간 층의 도형, 깊은 층의 핵심 부위로 조립되어 최종 확률을 계산합니다.</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="setCnnScenario('cat')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition">🐱 고양이 사진 시나리오</button>
+            <button onclick="setCnnScenario('car')" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-white hover:bg-slate-900 transition">🚗 자동차 사진 시나리오</button>
+          </div>
+        </div>
+
+        <!-- 4단계 파이프라인 시각화 -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <!-- Stage 1 -->
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">1단계 · 초기 층 (Conv 1)</span>
+            <h3 class="text-sm font-bold text-slate-800">선·방향 특성맵 추출</h3>
+            <p class="text-xs text-slate-500">가로선, 세로선, 대각선 필터가 이미지의 기초 윤곽선을 찾아냅니다.</p>
+            <div class="pt-2 space-y-1.5 text-xs">
+              <div class="flex justify-between"><span>가로/세로 윤곽선</span><span class="font-bold text-indigo-600">활성화됨</span></div>
+              <div class="flex justify-between"><span>대각선 경계</span><span class="font-bold text-indigo-600">활성화됨</span></div>
+            </div>
+          </div>
+
+          <!-- Stage 2 -->
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-100 text-indigo-700">2단계 · 중간 층 (Conv 2~3)</span>
+            <h3 class="text-sm font-bold text-slate-800">도형·패턴 조립</h3>
+            <p class="text-xs text-slate-500">선 특성맵들을 합쳐 세모 모서리, 둥근 원, 격자 무늬를 인식합니다.</p>
+            <div class="pt-2 space-y-1.5 text-xs">
+              <div class="flex justify-between"><span>뾰족한 삼각 패턴</span><span id="s2Tri" class="font-bold text-indigo-600">높음</span></div>
+              <div class="flex justify-between"><span>원형/바퀴 패턴</span><span id="s2Circle" class="font-bold text-slate-500">낮음</span></div>
+            </div>
+          </div>
+
+          <!-- Stage 3: 조작 가능한 고차원 특징 슬라이더 -->
+          <div class="p-4 rounded-xl bg-indigo-50/60 border-2 border-indigo-200 space-y-3">
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-indigo-600 text-white">3단계 · 깊은 층 (직접 조절)</span>
+            <h3 class="text-sm font-bold text-slate-900">고차원 부위 특성맵 점수</h3>
+            <div class="space-y-2.5 text-xs">
+              <div>
+                <div class="flex justify-between font-semibold mb-0.5">
+                  <span>뾰족 귀 특성맵</span><span id="valEar">92점</span>
+                </div>
+                <input id="sliderEar" type="range" min="0" max="100" value="92" oninput="updateCnnPrediction()" class="w-full accent-indigo-600" />
+              </div>
+              <div>
+                <div class="flex justify-between font-semibold mb-0.5">
+                  <span>수염/코 특성맵</span><span id="valWhisker">88점</span>
+                </div>
+                <input id="sliderWhisker" type="range" min="0" max="100" value="88" oninput="updateCnnPrediction()" class="w-full accent-indigo-600" />
+              </div>
+              <div>
+                <div class="flex justify-between font-semibold mb-0.5">
+                  <span>바퀴/타이어 특성맵</span><span id="valWheel">8점</span>
+                </div>
+                <input id="sliderWheel" type="range" min="0" max="100" value="8" oninput="updateCnnPrediction()" class="w-full accent-indigo-600" />
+              </div>
+              <div>
+                <div class="flex justify-between font-semibold mb-0.5">
+                  <span>차체/헤드라이트 특성맵</span><span id="valBumper">12점</span>
+                </div>
+                <input id="sliderBumper" type="range" min="0" max="100" value="12" oninput="updateCnnPrediction()" class="w-full accent-indigo-600" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Stage 4: 최종 분류 결과 -->
+          <div class="p-4 rounded-xl bg-slate-900 text-white space-y-3 flex flex-col justify-between">
+            <div>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-500 text-slate-950">4단계 · 완전연결 계층 (FC)</span>
+              <h3 class="text-sm font-bold mt-2">AI 최종 분류 확률</h3>
+              <div class="mt-4 space-y-3 text-xs">
+                <div>
+                  <div class="flex justify-between mb-1">
+                    <span class="font-bold">🐱 고양이 (Cat)</span>
+                    <span id="probCatText" class="font-bold text-emerald-400">94%</span>
+                  </div>
+                  <div class="w-full bg-slate-700 h-2.5 rounded-full overflow-hidden">
+                    <div id="probCatBar" class="bg-emerald-400 h-full transition-all" style="width: 94%"></div>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex justify-between mb-1">
+                    <span class="font-bold">🚗 자동차 (Car)</span>
+                    <span id="probCarText" class="font-bold text-amber-400">6%</span>
+                  </div>
+                  <div class="w-full bg-slate-700 h-2.5 rounded-full overflow-hidden">
+                    <div id="probCarBar" class="bg-amber-400 h-full transition-all" style="width: 6%"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="cnnVerdict" class="p-2.5 rounded-lg bg-slate-800 text-xs text-slate-200 font-medium">
+              판별 결과: 뾰족 귀와 수염 특성맵이 강하게 활성화되어 고양이로 인식했습니다.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // ==========================================
+    // 공통 탭 전환
+    // ==========================================
+    function switchTab(tabId) {
+      ['tab1', 'tab2', 'tab3'].forEach((id, idx) => {
+        const el = document.getElementById(id);
+        const btn = document.getElementById('tabBtn' + (idx + 1));
+        if (id === tabId) {
+          el.classList.remove('hidden');
+          btn.className = 'px-3.5 py-2 rounded-lg text-sm font-semibold transition bg-white text-indigo-600 shadow-sm';
+        } else {
+          el.classList.add('hidden');
+          btn.className = 'px-3.5 py-2 rounded-lg text-sm font-semibold transition text-slate-600 hover:text-slate-900';
+        }
+      });
+    }
+
+    // ==========================================
+    // TAB 1: 교재 4x4 합성곱 시뮬레이터 상태 및 로직
+    // ==========================================
+    let t1Input = [
+      [1, 2, 3, 0],
+      [0, 1, 2, 3],
+      [3, 0, 1, 2],
+      [2, 3, 0, 1]
+    ];
+    let t1Kernel = [
+      [2, 0, 1],
+      [0, 1, 2],
+      [1, 0, 2]
+    ];
+    let t1Step = 0; // 0 ~ 15
+    let t1Timer = null;
+
+    function loadTab1Preset(type) {
+      if (type === 'textbook') {
+        t1Input = [[1, 2, 3, 0], [0, 1, 2, 3], [3, 0, 1, 2], [2, 3, 0, 1]];
+        t1Kernel = [[2, 0, 1], [0, 1, 2], [1, 0, 2]];
+      } else if (type === 'horiz') {
+        t1Input = [[0, 0, 0, 0], [3, 3, 3, 3], [0, 0, 0, 0], [0, 0, 0, 0]];
+        t1Kernel = [[-1, -1, -1], [2, 2, 2], [-1, -1, -1]];
+      } else if (type === 'vert') {
+        t1Input = [[0, 3, 0, 0], [0, 3, 0, 0], [0, 3, 0, 0], [0, 3, 0, 0]];
+        t1Kernel = [[-1, 2, -1], [-1, 2, -1], [-1, 2, -1]];
+      } else if (type === 'diag') {
+        t1Input = [[3, 0, 0, 0], [0, 3, 0, 0], [0, 0, 3, 0], [0, 0, 0, 3]];
+        t1Kernel = [[2, -1, -1], [-1, 2, -1], [-1, -1, 2]];
+      }
+      renderTab1();
+    }
+
+    function getTab1Padded() {
+      const padded = Array.from({ length: 6 }, () => Array(6).fill(0));
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          padded[r + 1][c + 1] = t1Input[r][c];
+        }
+      }
+      return padded;
+    }
+
+    function renderTab1() {
+      const padded = getTab1Padded();
+      const outR = Math.floor(t1Step / 4);
+      const outC = t1Step % 4;
+
+      // 배지 업데이트
+      document.getElementById('t1StepBadge').textContent = `Step ${t1Step + 1} / 16 (${outR + 1}행 ${outC + 1}열)`;
+
+      // 입력 6x6 렌더링
+      const inGrid = document.getElementById('t1InputGrid');
+      inGrid.innerHTML = '';
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          const isPad = r === 0 || r === 5 || c === 0 || c === 5;
+          const inWindow = r >= outR && r < outR + 3 && c >= outC && c < outC + 3;
+          const cell = document.createElement('button');
+          cell.className = `w-11 h-11 rounded-lg font-mono text-sm font-bold flex flex-col items-center justify-center grid-cell ${
+            isPad
+              ? 'border border-dashed border-slate-300 bg-slate-50 text-slate-400'
+              : 'border border-slate-300 bg-white text-slate-800 hover:bg-indigo-50'
+          } ${inWindow ? 'kernel-overlay bg-indigo-50/90 text-indigo-900' : ''}`;
+
+          const valSpan = document.createElement('span');
+          valSpan.textContent = padded[r][c];
+          cell.appendChild(valSpan);
+
+          if (inWindow) {
+            const kVal = t1Kernel[r - outR][c - outC];
+            const subSpan = document.createElement('span');
+            subSpan.className = 'text-[10px] text-indigo-600 font-semibold';
+            subSpan.textContent = `×${kVal}`;
+            cell.appendChild(subSpan);
+          }
+
+          if (!isPad) {
+            cell.onclick = () => {
+              t1Input[r - 1][c - 1] = (t1Input[r - 1][c - 1] + 1) % 4;
+              renderTab1();
+            };
+          }
+          inGrid.appendChild(cell);
+        }
+      }
+
+      // 3x3 커널 렌더링
+      const kGrid = document.getElementById('t1KernelGrid');
+      kGrid.innerHTML = '';
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const cell = document.createElement('button');
+          cell.className = 'w-11 h-11 rounded-lg bg-white border border-indigo-300 text-indigo-900 font-mono text-sm font-bold hover:bg-indigo-100 transition';
+          cell.textContent = t1Kernel[r][c];
+          cell.onclick = () => {
+            t1Kernel[r][c] = t1Kernel[r][c] >= 3 ? -1 : t1Kernel[r][c] + 1;
+            renderTab1();
+          };
+          kGrid.appendChild(cell);
+        }
+      }
+
+      // 4x4 출력 렌더링
+      const outGrid = document.getElementById('t1OutputGrid');
+      outGrid.innerHTML = '';
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          let sum = 0;
+          for (let kr = 0; kr < 3; kr++) {
+            for (let kc = 0; kc < 3; kc++) {
+              sum += padded[r + kr][c + kc] * t1Kernel[kr][kc];
+            }
+          }
+          const isCurrent = r === outR && c === outC;
+          const cell = document.createElement('button');
+          cell.className = `w-12 h-12 rounded-lg font-mono text-sm font-extrabold transition grid-cell ${
+            isCurrent
+              ? 'active-out-cell bg-rose-600 text-white'
+              : sum >= 12
+              ? 'bg-indigo-600 text-white hover:opacity-90'
+              : sum >= 7
+              ? 'bg-indigo-100 text-indigo-900 hover:bg-indigo-200'
+              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+          }`;
+          cell.textContent = sum;
+          cell.onclick = () => {
+            t1Step = r * 4 + c;
+            renderTab1();
+          };
+          outGrid.appendChild(cell);
+        }
+      }
+
+      // 상세 수식 업데이트
+      let total = 0;
+      const fBody = document.getElementById('t1FormulaBody');
+      fBody.innerHTML = '';
+      for (let kr = 0; kr < 3; kr++) {
+        let rowTerms = [];
+        let rowSum = 0;
+        for (let kc = 0; kc < 3; kc++) {
+          const iv = padded[outR + kr][outC + kc];
+          const kv = t1Kernel[kr][kc];
+          const prod = iv * kv;
+          rowSum += prod;
+          rowTerms.push(`(${iv}×${kv})`);
+        }
+        total += rowSum;
+        const rowDiv = document.createElement('div');
+        rowDiv.className = 'bg-slate-800/90 p-2.5 rounded-lg border border-slate-700';
+        rowDiv.innerHTML = `<div class="text-slate-400 mb-1">${kr + 1}번째 줄:</div><div>${rowTerms.join(' + ')} = <span class="text-indigo-300 font-bold">${rowSum}</span></div>`;
+        fBody.appendChild(rowDiv);
+      }
+      document.getElementById('t1FormulaTitle').textContent = `출력 (${outR + 1}행, ${outC + 1}열) 합성곱 계산 과정`;
+      document.getElementById('t1FormulaSum').textContent = `최종 합계: ${total}`;
+    }
+
+    function stepTab1(delta) {
+      t1Step = (t1Step + delta + 16) % 16;
+      renderTab1();
+    }
+
+    function setTab1Step(s) {
+      t1Step = s;
+      renderTab1();
+    }
+
+    function toggleTab1Play() {
+      const btn = document.getElementById('t1PlayBtn');
+      if (t1Timer) {
+        clearInterval(t1Timer);
+        t1Timer = null;
+        btn.innerHTML = '<span>▶ 자동 재생</span>';
+      } else {
+        btn.innerHTML = '<span>⏸ 일시 정지</span>';
+        t1Timer = setInterval(() => stepTab1(1), 900);
+      }
+    }
+
+    // ==========================================
+    // TAB 2: 6x6 직접 그리기 & 복원 실험실 로직
+    // ==========================================
+    let drawGrid = [
+      [0, 0, 0, 0, 0, 0],
+      [0, 1, 1, 1, 1, 0],
+      [0, 1, 0, 0, 1, 0],
+      [0, 1, 0, 0, 1, 0],
+      [0, 1, 1, 1, 1, 0],
+      [0, 0, 0, 0, 0, 0]
+    ];
+
+    const DRAW_FILTERS = {
+      horiz: { name: '가로선 탐지 필터 (3×3)', kernel: [[-1, -1, -1], [2, 2, 2], [-1, -1, -1]] },
+      vert: { name: '세로선 탐지 필터 (3×3)', kernel: [[-1, 2, -1], [-1, 2, -1], [-1, 2, -1]] },
+      diag1: { name: '대각선(＼) 탐지 필터 (3×3)', kernel: [[2, -1, -1], [-1, 2, -1], [-1, -1, 2]] },
+      diag2: { name: '대각선(／) 탐지 필터 (3×3)', kernel: [[-1, -1, 2], [-1, 2, -1], [2, -1, -1]] },
+      textbook: { name: '교재 연산 필터 (3×3)', kernel: [[2, 0, 1], [0, 1, 2], [1, 0, 2]] },
+      cross: { name: '십자 중심 필터 (3×3)', kernel: [[0, 1, 0], [1, 2, 1], [0, 1, 0]] }
+    };
+
+    let currentFilterKey = 'horiz';
+    let t2Kernel = DRAW_FILTERS.horiz.kernel.map(r => [...r]);
+    let useDrawPadding = true;
+    let t2Step = 7; // 선택된 출력 칸 인덱스
+    let t2Timer = null;
+    let isMouseDown = false;
+    let paintMode = 1;
+
+    document.body.addEventListener('mouseup', () => { isMouseDown = false; });
+
+    function loadDrawPreset(name) {
+      if (name === 'box_outline') {
+        drawGrid = [
+          [0, 0, 0, 0, 0, 0],
+          [0, 1, 1, 1, 1, 0],
+          [0, 1, 0, 0, 1, 0],
+          [0, 1, 0, 0, 1, 0],
+          [0, 1, 1, 1, 1, 0],
+          [0, 0, 0, 0, 0, 0]
+        ];
+      } else if (name === 'box_filled') {
+        drawGrid = [
+          [0, 0, 0, 0, 0, 0],
+          [0, 1, 1, 1, 1, 0],
+          [0, 1, 1, 1, 1, 0],
+          [0, 1, 1, 1, 1, 0],
+          [0, 1, 1, 1, 1, 0],
+          [0, 0, 0, 0, 0, 0]
+        ];
+      } else if (name === 'cross') {
+        drawGrid = [
+          [0, 0, 1, 0, 0, 0],
+          [0, 0, 1, 0, 0, 0],
+          [1, 1, 1, 1, 1, 0],
+          [0, 0, 1, 0, 0, 0],
+          [0, 0, 1, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0]
+        ];
+      } else if (name === 'vline') {
+        drawGrid = [
+          [0, 0, 1, 0, 0, 0],
+          [0, 0, 1, 0, 0, 0],
+          [0, 0, 1, 0, 0, 0],
+          [0, 0, 1, 0, 0, 0],
+          [0, 0, 1, 0, 0, 0],
+          [0, 0, 1, 0, 0, 0]
+        ];
+      } else if (name === 'hline') {
+        drawGrid = [
+          [0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0],
+          [1, 1, 1, 1, 1, 1],
+          [0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0],
+          [0, 0, 0, 0, 0, 0]
+        ];
+      } else if (name === 'diag') {
+        drawGrid = [
+          [1, 0, 0, 0, 0, 0],
+          [0, 1, 0, 0, 0, 0],
+          [0, 0, 1, 0, 0, 0],
+          [0, 0, 0, 1, 0, 0],
+          [0, 0, 0, 0, 1, 0],
+          [0, 0, 0, 0, 0, 1]
+        ];
+      } else if (name === 'corner') {
+        drawGrid = [
+          [0, 0, 0, 0, 0, 0],
+          [0, 1, 1, 1, 1, 0],
+          [0, 0, 0, 0, 1, 0],
+          [0, 0, 0, 0, 1, 0],
+          [0, 0, 0, 0, 1, 0],
+          [0, 0, 0, 0, 0, 0]
+        ];
+      } else if (name === 'clear') {
+        drawGrid = Array.from({ length: 6 }, () => Array(6).fill(0));
+      }
+      updateTab2UI();
+    }
+
+    function selectDrawFilter(key) {
+      currentFilterKey = key;
+      t2Kernel = DRAW_FILTERS[key].kernel.map(r => [...r]);
+      Object.keys(DRAW_FILTERS).forEach(k => {
+        const btn = document.getElementById('filterBtn_' + k);
+        if (k === key) {
+          btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white';
+        } else {
+          btn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white border border-slate-300 text-slate-700';
+        }
+      });
+      document.getElementById('t2FilterLabel').textContent = DRAW_FILTERS[key].name;
+      updateTab2UI();
+    }
+
+    function toggleDrawPadding() {
+      useDrawPadding = !useDrawPadding;
+      t2Step = 0;
+      const btn = document.getElementById('padToggleBtn');
+      if (useDrawPadding) {
+        btn.textContent = '패딩 1 적용 중 (6×6 출력)';
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 text-white';
+      } else {
+        btn.textContent = '패딩 없음 (4×4 출력)';
+        btn.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-700 text-white';
+      }
+      updateTab2UI();
+    }
+
+    function computeConv6x6(grid6x6, kernel3x3, pad) {
+      const outSize = pad ? 6 : 4;
+      const srcSize = pad ? 8 : 6;
+      const src = Array.from({ length: srcSize }, () => Array(srcSize).fill(0));
+      const offset = pad ? 1 : 0;
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          src[r + offset][c + offset] = grid6x6[r][c];
+        }
+      }
+      const out = Array.from({ length: outSize }, () => Array(outSize).fill(0));
+      for (let r = 0; r < outSize; r++) {
+        for (let c = 0; c < outSize; c++) {
+          let sum = 0;
+          for (let kr = 0; kr < 3; kr++) {
+            for (let kc = 0; kc < 3; kc++) {
+              sum += src[r + kr][c + kc] * kernel3x3[kr][kc];
+            }
+          }
+          out[r][c] = sum;
+        }
+      }
+      return { out, src, outSize };
+    }
+
+    function updateTab2UI() {
+      const { out, src, outSize } = computeConv6x6(drawGrid, t2Kernel, useDrawPadding);
+      const totalSteps = outSize * outSize;
+      if (t2Step >= totalSteps) t2Step = 0;
+      const outR = Math.floor(t2Step / outSize);
+      const outC = t2Step % outSize;
+
+      // 1. 6x6 도화지 렌더링
+      const canvasEl = document.getElementById('t2CanvasGrid');
+      canvasEl.style.gridTemplateColumns = 'repeat(6, minmax(0, 1fr))';
+      canvasEl.innerHTML = '';
+
+      const offset = useDrawPadding ? 1 : 0;
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          const val = drawGrid[r][c];
+          const srcR = r + offset;
+          const srcC = c + offset;
+          const inWindow = srcR >= outR && srcR < outR + 3 && srcC >= outC && srcC < outC + 3;
+
+          const cell = document.createElement('button');
+          cell.className = `w-11 h-11 rounded-lg font-mono text-xs font-bold flex flex-col items-center justify-center transition ${
+            val === 1
+              ? 'bg-slate-900 text-white border border-slate-800'
+              : 'bg-white text-slate-400 border border-slate-300'
+          } ${inWindow ? 'kernel-overlay' : ''}`;
+
+          cell.innerHTML = `<span>${val}</span>`;
+          if (inWindow) {
+            const kv = t2Kernel[srcR - outR][srcC - outC];
+            cell.innerHTML += `<span class="text-[10px] ${val === 1 ? 'text-amber-300' : 'text-indigo-500'}">×${kv}</span>`;
+          }
+
+          cell.onmousedown = () => {
+            isMouseDown = true;
+            paintMode = drawGrid[r][c] === 1 ? 0 : 1;
+            drawGrid[r][c] = paintMode;
+            updateTab2UI();
+          };
+          cell.onmouseenter = () => {
+            if (isMouseDown) {
+              drawGrid[r][c] = paintMode;
+              updateTab2UI();
+            }
+          };
+          canvasEl.appendChild(cell);
+        }
+      }
+
+      // 2. 3x3 커널 렌더링
+      const kEl = document.getElementById('t2KernelGrid');
+      kEl.innerHTML = '';
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const cell = document.createElement('button');
+          cell.className = 'w-11 h-11 rounded-lg bg-white border border-indigo-300 text-indigo-900 font-mono text-sm font-bold hover:bg-indigo-100';
+          cell.textContent = t2Kernel[r][c];
+          cell.onclick = () => {
+            t2Kernel[r][c] = t2Kernel[r][c] >= 3 ? -2 : t2Kernel[r][c] + 1;
+            updateTab2UI();
+          };
+          kEl.appendChild(cell);
+        }
+      }
+
+      // 3. 출력 특성맵 렌더링
+      document.getElementById('t2OutTitle').textContent = `추출된 특성맵 (${outSize}×${outSize})`;
+      const outEl = document.getElementById('t2OutputGrid');
+      outEl.style.gridTemplateColumns = `repeat(${outSize}, minmax(0, 1fr))`;
+      outEl.innerHTML = '';
+
+      for (let r = 0; r < outSize; r++) {
+        for (let c = 0; c < outSize; c++) {
+          const v = out[r][c];
+          const isCurr = r === outR && c === outC;
+          const cell = document.createElement('button');
+          cell.className = `w-10 h-10 rounded-lg font-mono text-xs font-extrabold transition ${
+            isCurr
+              ? 'active-out-cell bg-rose-600 text-white'
+              : v >= 4
+              ? 'bg-indigo-600 text-white'
+              : v >= 2
+              ? 'bg-indigo-100 text-indigo-900'
+              : v < 0
+              ? 'bg-slate-200 text-slate-500'
+              : 'bg-white border border-slate-200 text-slate-600'
+          }`;
+          cell.textContent = v;
+          cell.onclick = () => {
+            t2Step = r * outSize + c;
+            updateTab2UI();
+          };
+          outEl.appendChild(cell);
+        }
+      }
+
+      // 4. 수식 업데이트
+      const fBody = document.getElementById('t2FormulaBody');
+      fBody.innerHTML = '';
+      let sumTotal = 0;
+      for (let kr = 0; kr < 3; kr++) {
+        let terms = [];
+        let rSum = 0;
+        for (let kc = 0; kc < 3; kc++) {
+          const iv = src[outR + kr][outC + kc];
+          const kv = t2Kernel[kr][kc];
+          rSum += iv * kv;
+          terms.push(`(${iv}×${kv})`);
+        }
+        sumTotal += rSum;
+        const d = document.createElement('div');
+        d.className = 'bg-slate-800 p-2 rounded border border-slate-700';
+        d.innerHTML = `<span class="text-slate-400">${kr + 1}줄:</span> ${terms.join(' + ')} = <b class="text-indigo-300">${rSum}</b>`;
+        fBody.appendChild(d);
+      }
+      document.getElementById('t2FormulaTitle').textContent = `특성맵 (${outR + 1}행, ${outC + 1}열) 계산식 (검정=1만 살아남음)`;
+      document.getElementById('t2FormulaSum').textContent = `합계: ${sumTotal}`;
+
+      // 5. 실험 B: 가로선 + 세로선 결합 복원 모드 업데이트
+      renderReconstructionMode();
+    }
+
+    function stepTab2(delta) {
+      const outSize = useDrawPadding ? 6 : 4;
+      const total = outSize * outSize;
+      t2Step = (t2Step + delta + total) % total;
+      updateTab2UI();
+    }
+
+    function toggleTab2Play() {
+      const btn = document.getElementById('t2PlayBtn');
+      if (t2Timer) {
+        clearInterval(t2Timer);
+        t2Timer = null;
+        btn.textContent = '▶ 단계 재생';
+      } else {
+        btn.textContent = '⏸ 정지';
+        t2Timer = setInterval(() => stepTab2(1), 700);
+      }
+    }
+
+    // 실험 B: 가로선 + 세로선 특성맵 합치기 및 복원 비교
+    function renderReconstructionMode() {
+      const threshold = parseInt(document.getElementById('reconThreshold').value, 10);
+      document.getElementById('reconThresholdVal').textContent = `합산 점수 ≥ ${threshold}점일 때 검정(1) 복원`;
+
+      const horizRes = computeConv6x6(drawGrid, DRAW_FILTERS.horiz.kernel, true).out;
+      const vertRes = computeConv6x6(drawGrid, DRAW_FILTERS.vert.kernel, true).out;
+
+      const hEl = document.getElementById('reconHorizGrid');
+      const vEl = document.getElementById('reconVertGrid');
+      const cEl = document.getElementById('reconCombinedGrid');
+      const fEl = document.getElementById('reconFinalGrid');
+      hEl.innerHTML = '';
+      vEl.innerHTML = '';
+      cEl.innerHTML = '';
+      fEl.innerHTML = '';
+
+      let matchCount = 0;
+      let lostInnerCount = 0;
+
+      for (let r = 0; r < 6; r++) {
+        for (let c = 0; c < 6; c++) {
+          const hv = horizRes[r][c];
+          const vv = vertRes[r][c];
+          // 양수 활성화 값(ReLU 통과 후 결합) 합산
+          const combined = Math.max(0, hv) + Math.max(0, vv);
+          const reconBit = combined >= threshold ? 1 : 0;
+          const origBit = drawGrid[r][c];
+
+          if (reconBit === origBit) matchCount++;
+          if (origBit === 1 && reconBit === 0) lostInnerCount++;
+
+          // 가로 특성맵 셀
+          const hCell = document.createElement('div');
+          hCell.className = `w-8 h-8 rounded text-[11px] font-mono font-bold flex items-center justify-center ${
+            hv >= 3 ? 'bg-indigo-600 text-white' : hv > 0 ? 'bg-indigo-100 text-indigo-800' : 'bg-white text-slate-400 border border-slate-200'
+          }`;
+          hCell.textContent = hv;
+          hEl.appendChild(hCell);
+
+          // 세로 특성맵 셀
+          const vCell = document.createElement('div');
+          vCell.className = `w-8 h-8 rounded text-[11px] font-mono font-bold flex items-center justify-center ${
+            vv >= 3 ? 'bg-indigo-600 text-white' : vv > 0 ? 'bg-indigo-100 text-indigo-800' : 'bg-white text-slate-400 border border-slate-200'
+          }`;
+          vCell.textContent = vv;
+          vEl.appendChild(vCell);
+
+          // 합산 특성맵 셀
+          const cCell = document.createElement('div');
+          cCell.className = `w-8 h-8 rounded text-[11px] font-mono font-extrabold flex items-center justify-center ${
+            combined >= threshold ? 'bg-indigo-700 text-white' : combined > 0 ? 'bg-indigo-100 text-indigo-700' : 'bg-white text-slate-300 border border-slate-200'
+          }`;
+          cCell.textContent = combined;
+          cEl.appendChild(cCell);
+
+          // 최종 복원 vs 원본 비교 셀
+          const fCell = document.createElement('div');
+          if (origBit === 1 && reconBit === 1) {
+            fCell.className = 'w-8 h-8 rounded text-[10px] font-bold flex items-center justify-center bg-slate-900 text-emerald-300 border border-slate-800';
+            fCell.textContent = '1';
+          } else if (origBit === 1 && reconBit === 0) {
+            fCell.className = 'w-8 h-8 rounded text-[10px] font-extrabold flex items-center justify-center bg-amber-400 text-slate-950';
+            fCell.textContent = '손실';
+          } else if (origBit === 0 && reconBit === 1) {
+            fCell.className = 'w-8 h-8 rounded text-[10px] font-bold flex items-center justify-center bg-rose-200 text-rose-800';
+            fCell.textContent = '오탐';
+          } else {
+            fCell.className = 'w-8 h-8 rounded text-[10px] font-mono flex items-center justify-center bg-white text-slate-300 border border-slate-200';
+            fCell.textContent = '0';
+          }
+          fEl.appendChild(fCell);
+        }
+      }
+
+      const acc = Math.round((matchCount / 36) * 100);
+      const badge = document.getElementById('reconAccuracyBadge');
+      badge.textContent = `원본 일치율: ${acc}% (${matchCount}/36칸 일치)`;
+      badge.className = acc === 100
+        ? 'px-3.5 py-1.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold'
+        : 'px-3.5 py-1.5 rounded-full bg-amber-100 text-amber-800 text-xs font-extrabold';
+
+      const expEl = document.getElementById('reconExplanation');
+      if (lostInnerCount > 0) {
+        expEl.innerHTML = `💡 <b>복원 분석 결과:</b> 바깥쪽 가로·세로 테두리 윤곽선은 정확히 복원되었지만, 원본 그림의 <b>내부 면적 ${lostInnerCount}칸(주황색 '손실' 표시)</b>은 주변이 모두 1로 둘러싸여 있어 경계선 필터 점수가 0점이 되어 사라졌습니다. 즉, 가로+세로 특성맵을 합치면 <b>전체 윤곽선 모양은 알 수 있지만 속이 꽉 찼는지 비었는지는 손실</b>됩니다.`;
+      } else {
+        expEl.innerHTML = `✅ <b>복원 분석 결과:</b> 가로선 특성맵(①)의 가로줄 성분과 세로선 특성맵(②)의 세로줄 성분이 합쳐져 <b>원래 도형의 구조가 ${acc}% 일치하게 복원</b>되었습니다!`;
+      }
+    }
+
+    // ==========================================
+    // TAB 3: CNN 파이프라인 시뮬레이터 로직
+    // ==========================================
+    function setCnnScenario(type) {
+      if (type === 'cat') {
+        document.getElementById('sliderEar').value = 92;
+        document.getElementById('sliderWhisker').value = 88;
+        document.getElementById('sliderWheel').value = 8;
+        document.getElementById('sliderBumper').value = 12;
+      } else {
+        document.getElementById('sliderEar').value = 10;
+        document.getElementById('sliderWhisker').value = 6;
+        document.getElementById('sliderWheel').value = 95;
+        document.getElementById('sliderBumper').value = 90;
+      }
+      updateCnnPrediction();
+    }
+
+    function updateCnnPrediction() {
+      const ear = parseInt(document.getElementById('sliderEar').value, 10);
+      const whisker = parseInt(document.getElementById('sliderWhisker').value, 10);
+      const wheel = parseInt(document.getElementById('sliderWheel').value, 10);
+      const bumper = parseInt(document.getElementById('sliderBumper').value, 10);
+
+      document.getElementById('valEar').textContent = ear + '점';
+      document.getElementById('valWhisker').textContent = whisker + '점';
+      document.getElementById('valWheel').textContent = wheel + '점';
+      document.getElementById('valBumper').textContent = bumper + '점';
+
+      document.getElementById('s2Tri').textContent = ear >= 50 ? '높음' : '낮음';
+      document.getElementById('s2Circle').textContent = wheel >= 50 ? '높음' : '낮음';
+
+      const catScore = ear * 1.2 + whisker * 1.1 + 10;
+      const carScore = wheel * 1.2 + bumper * 1.1 + 10;
+      const catProb = Math.round((catScore / (catScore + carScore)) * 100);
+      const carProb = 100 - catProb;
+
+      document.getElementById('probCatText').textContent = catProb + '%';
+      document.getElementById('probCarText').textContent = carProb + '%';
+      document.getElementById('probCatBar').style.width = catProb + '%';
+      document.getElementById('probCarBar').style.width = carProb + '%';
+
+      const verdict = document.getElementById('cnnVerdict');
+      if (catProb >= 50) {
+        verdict.textContent = `판별 결과: 고양이 핵심 부위(귀·수염) 특성맵 점수가 높아 ${catProb}% 확률로 '고양이'로 인식했습니다.`;
+      } else {
+        verdict.textContent = `판별 결과: 자동차 핵심 부위(바퀴·차체) 특성맵 점수가 높아 ${carProb}% 확률로 '자동차'로 인식했습니다.`;
+      }
+    }
+
+    // 초기 실행
+    renderTab1();
+    updateTab2UI();
+    updateCnnPrediction();
+  </script>
+</body>
+</html>
